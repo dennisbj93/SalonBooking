@@ -1,0 +1,7 @@
+{
+  // Draft: online booking as a static SPA. Plan (docs/02): Astro SSR on Workers with React islands
+  // for the salon websites; this booking flow becomes one of those islands.
+  "name": "salon-sites",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./dist", "not_found_handling": "single-page-application" }
+}

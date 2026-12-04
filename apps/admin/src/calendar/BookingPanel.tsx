@@ -1,0 +1,82 @@
+import type { BookingDto, CalendarDayDto } from '@salon/contracts';
+import { formatMoney } from '@salon/domain';
+import { t, type MessageKey } from '@salon/i18n';
+import { useState } from 'react';
+import { Icon } from '../Icon';
+import { api } from '../lib/api';
+import { fmtLongDate, fmtTime } from '../lib/time';
+import { reasonText } from './CalendarPage';
+
+interface Props {
+  booking: BookingDto;
+  data: CalendarDayDto;
+  onClose: () => void;
+  onCancelled: () => void;
+  onError: (text: string) => void;
+}
+
+export function BookingPanel({ booking, data, onClose, onCancelled, onError }: Props) {
+  const tz = data.location.timeZone;
+  const service = data.services.find((s) => s.id === booking.serviceId);
+  const staff = data.staff.find((s) => s.id === booking.staffId);
+  const [busy, setBusy] = useState(false);
+
+  async function cancel() {
+    setBusy(true);
+    try {
+      await api.cancelBooking(booking.id);
+      onCancelled();
+    } catch (err) {
+      onError(reasonText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <aside className="panel" aria-label={t('booking.title')}>
+      <header className="panel__head">
+        <div>
+          <div className="panel__eyebrow">
+            {t(`booking.status.${booking.status}` as MessageKey)} · {t(`booking.channel.${booking.channel}` as MessageKey)}
+          </div>
+          <h2 className="panel__title">{booking.customer.name}</h2>
+          {booking.customer.phone && <div className="muted">{booking.customer.phone}</div>}
+        </div>
+        <button className="btn btn--ghost icon-btn" onClick={onClose} aria-label={t('booking.close')}><Icon name="close" /></button>
+      </header>
+
+      <dl className="facts">
+        <div><dt>{t('booking.service')}</dt><dd>{service?.name}</dd></div>
+        <div><dt>{t('booking.staff')}</dt><dd>{staff?.displayName}</dd></div>
+        <div><dt>{t('booking.time')}</dt><dd>{fmtLongDate(data.date)}, {fmtTime(booking.start, tz)}–{fmtTime(booking.end, tz)}</dd></div>
+        <div><dt>{t('booking.price')}</dt><dd>{formatMoney(booking.price as Parameters<typeof formatMoney>[0])}</dd></div>
+        {booking.note && <div><dt>{t('booking.note')}</dt><dd>{booking.note}</dd></div>}
+      </dl>
+
+      <h3 className="panel__section">{t('booking.segments')}</h3>
+      <ol className="timeline">
+        {booking.segments.map((s) => {
+          const resource = data.resources.find((r) => r.id === s.resourceId);
+          return (
+            <li key={s.index} className={s.blocksStaff ? '' : 'is-processing'}>
+              <span className="timeline__time">{fmtTime(s.start, tz)}</span>
+              <span className="timeline__label">
+                {s.label}
+                <small>
+                  {Math.round((Date.parse(s.end) - Date.parse(s.start)) / 60000)} {t('online.minutesShort')}
+                  {resource ? ` · ${resource.name}` : ''}
+                  {!s.blocksStaff ? ` · ${t('booking.staffFree')}` : ''}
+                </small>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+
+      <footer className="panel__foot">
+        <button className="btn btn--danger" disabled={busy} onClick={cancel}>{t('booking.cancel')}</button>
+      </footer>
+    </aside>
+  );
+}

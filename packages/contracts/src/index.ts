@@ -1,0 +1,187 @@
+import { z } from 'zod';
+
+/**
+ * Shared request/response contracts between the API and its clients.
+ * Instants are ISO-8601 strings in UTC; money is integer minor units (øre).
+ */
+
+export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD');
+export const isoInstant = z.iso.datetime({ offset: true });
+export const uuid = z.string().min(1);
+
+export const MoneyDto = z.object({ amount: z.number().int(), currency: z.string().length(3) });
+export type MoneyDto = z.infer<typeof MoneyDto>;
+
+export const SegmentDefDto = z.object({
+  label: z.string(),
+  minutes: z.number().int().positive(),
+  blocksStaff: z.boolean(),
+  resourceType: z.string().nullable(),
+});
+
+export const ServiceDto = z.object({
+  id: uuid,
+  categoryId: uuid,
+  name: z.string(),
+  description: z.string().nullable(),
+  price: MoneyDto,
+  durationMinutes: z.number().int(),
+  activeMinutes: z.number().int(),
+  segments: z.array(SegmentDefDto),
+  onlineBookable: z.boolean(),
+  color: z.string(),
+});
+export type ServiceDto = z.infer<typeof ServiceDto>;
+
+export const ServiceCategoryDto = z.object({ id: uuid, name: z.string(), sortOrder: z.number().int() });
+export type ServiceCategoryDto = z.infer<typeof ServiceCategoryDto>;
+
+export const StaffDto = z.object({
+  id: uuid,
+  displayName: z.string(),
+  title: z.string(),
+  initials: z.string(),
+  color: z.string(),
+  serviceIds: z.array(uuid),
+});
+export type StaffDto = z.infer<typeof StaffDto>;
+
+export const ResourceDto = z.object({ id: uuid, name: z.string(), type: z.string() });
+export type ResourceDto = z.infer<typeof ResourceDto>;
+
+export const LocationDto = z.object({
+  id: uuid,
+  name: z.string(),
+  address: z.string(),
+  timeZone: z.string(),
+  slotStepMinutes: z.number().int(),
+});
+export type LocationDto = z.infer<typeof LocationDto>;
+
+export const BookingSegmentDto = z.object({
+  index: z.number().int(),
+  label: z.string(),
+  start: isoInstant,
+  end: isoInstant,
+  blocksStaff: z.boolean(),
+  staffId: uuid.nullable(),
+  resourceId: uuid.nullable(),
+});
+export type BookingSegmentDto = z.infer<typeof BookingSegmentDto>;
+
+export const BookingStatus = z.enum(['held', 'booked', 'arrived', 'completed', 'cancelled', 'no_show']);
+export type BookingStatus = z.infer<typeof BookingStatus>;
+
+export const BookingDto = z.object({
+  id: uuid,
+  status: BookingStatus,
+  channel: z.enum(['internal', 'online']),
+  serviceId: uuid,
+  staffId: uuid,
+  customer: z.object({ id: uuid, name: z.string(), phone: z.string().nullable() }),
+  start: isoInstant,
+  end: isoInstant,
+  price: MoneyDto,
+  note: z.string().nullable(),
+  version: z.number().int(),
+  segments: z.array(BookingSegmentDto),
+});
+export type BookingDto = z.infer<typeof BookingDto>;
+
+export const CalendarDayDto = z.object({
+  date: isoDate,
+  location: LocationDto,
+  opening: z.object({ start: isoInstant, end: isoInstant }).nullable(),
+  staff: z.array(
+    StaffDto.extend({ working: z.array(z.object({ start: isoInstant, end: isoInstant })) }),
+  ),
+  resources: z.array(ResourceDto),
+  services: z.array(ServiceDto),
+  bookings: z.array(BookingDto),
+});
+export type CalendarDayDto = z.infer<typeof CalendarDayDto>;
+
+export const ConflictReason = z.enum([
+  'outside_working_hours',
+  'staff_busy',
+  'resource_unavailable',
+  'client_busy',
+  'in_past',
+  'outside_opening_hours',
+  'not_qualified',
+]);
+export type ConflictReason = z.infer<typeof ConflictReason>;
+
+export const SlotDto = z.object({ start: isoInstant, end: isoInstant, staffId: uuid });
+export type SlotDto = z.infer<typeof SlotDto>;
+
+export const AvailabilityQuery = z.object({
+  serviceId: uuid,
+  date: isoDate,
+  staffId: uuid.optional(),
+});
+
+export const CreateBookingRequest = z.object({
+  serviceId: uuid,
+  staffId: uuid,
+  start: isoInstant,
+  customer: z.object({
+    name: z.string().trim().min(1).max(120),
+    phone: z.string().trim().max(32).optional(),
+    email: z.email().optional(),
+  }),
+  note: z.string().max(500).optional(),
+});
+export type CreateBookingRequest = z.infer<typeof CreateBookingRequest>;
+
+export const MoveBookingRequest = z.object({
+  staffId: uuid,
+  start: isoInstant,
+  version: z.number().int(),
+});
+export type MoveBookingRequest = z.infer<typeof MoveBookingRequest>;
+
+export const PublicHoldRequest = z.object({
+  serviceId: uuid,
+  staffId: uuid.optional(),
+  start: isoInstant,
+});
+export const PublicHoldDto = z.object({
+  holdId: uuid,
+  staffId: uuid,
+  start: isoInstant,
+  end: isoInstant,
+  expiresAt: isoInstant,
+});
+export type PublicHoldDto = z.infer<typeof PublicHoldDto>;
+
+export const PublicConfirmRequest = z.object({
+  holdId: uuid,
+  customer: z.object({
+    name: z.string().trim().min(1).max(120),
+    phone: z.string().trim().min(8).max(32),
+    email: z.email().optional(),
+  }),
+  note: z.string().max(500).optional(),
+  acceptedTerms: z.literal(true),
+  marketingConsent: z.boolean().default(false),
+});
+export type PublicConfirmRequest = z.infer<typeof PublicConfirmRequest>;
+
+export const PublicSalonDto = z.object({
+  name: z.string(),
+  tagline: z.string(),
+  location: LocationDto,
+  categories: z.array(ServiceCategoryDto),
+  services: z.array(ServiceDto),
+  staff: z.array(StaffDto.pick({ id: true, displayName: true, title: true, initials: true, color: true, serviceIds: true })),
+});
+export type PublicSalonDto = z.infer<typeof PublicSalonDto>;
+
+export const ApiError = z.object({
+  error: z.string(),
+  reason: ConflictReason.optional(),
+  message: z.string().optional(),
+  suggestion: SlotDto.optional(),
+});
+export type ApiError = z.infer<typeof ApiError>;

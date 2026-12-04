@@ -1,0 +1,310 @@
+import type {
+  BookingDto, CalendarDayDto, ConflictReason, ServiceDto, SlotDto, StaffDto,
+} from '@salon/contracts';
+import {
+  activeMinutes, addDays, findSlots, isoWeekday, localToEpoch, MINUTE, place, startOfLocalDay, totalMinutes,
+  type Interval, type ResourceState, type ServiceDef, type StaffState,
+} from '@salon/domain';
+import { uuidv7 } from '../../lib/ids';
+import { SlotTakenError, VersionConflictError, type MemoryStore } from '../../store/memory';
+import type { Booking, Location, Service, Staff } from '../../store/types';
+
+export interface Ctx {
+  store: MemoryStore;
+  tenantId: string;
+  now: number;
+  actor: string;
+}
+
+export type Result<T> =
+  | { ok: true; value: T }
+  | { ok: false; status: 404 | 409 | 422; error: string; reason?: ConflictReason | 'version_conflict'; suggestion?: SlotDto };
+
+const HOLD_MINUTES = 7;
+const ONLINE_LEAD_MINUTES = 60;
+const iso = (ms: number) => new Date(ms).toISOString();
+
+export function primaryLocation(ctx: Ctx): Location {
+  const loc = ctx.store.locationsOf(ctx.tenantId)[0];
+  if (!loc) throw new Error('Tenant has no location');
+  return loc;
+}
+
+export function serviceDef(s: Service): ServiceDef {
+  return { id: s.id, segments: s.segments };
+}
+
+export function openingFor(location: Location, date: string): Interval | null {
+  const h = location.openingHours[isoWeekday(date)];
+  if (!h) return null;
+  return { start: localToEpoch(date, h[0], location.timeZone), end: localToEpoch(date, h[1], location.timeZone) };
+}
+
+export function workingFor(staff: Staff, location: Location, date: string): Interval[] {
+  const h = staff.schedule[isoWeekday(date)];
+  if (!h) return [];
+  return [{ start: localToEpoch(date, h[0], location.timeZone), end: localToEpoch(date, h[1], location.timeZone) }];
+}
+
+/** Builds engine input (working time + busy intervals) for one local day. */
+export function dayState(ctx: Ctx, location: Location, date: string, excludeBookingId?: string) {
+  const from = startOfLocalDay(date, location.timeZone);
+  const to = startOfLocalDay(addDays(date, 1), location.timeZone);
+  const bookings = ctx.store
+    .bookingsBetween(ctx.tenantId, location.id, from, to, ctx.now)
+    .filter((b) => b.id !== excludeBookingId);
+  const segs = bookings.flatMap((b) => b.segments);
+  const staff = new Map<string, StaffState>();
+  for (const s of ctx.store.staffOf(ctx.tenantId)) {
+    staff.set(s.id, {
+      id: s.id,
+      working: workingFor(s, location, date),
+      busy: segs.filter((x) => x.staffId === s.id).map(({ start, end }) => ({ start, end })),
+    });
+  }
+  const resources: ResourceState[] = ctx.store.resourcesOf(ctx.tenantId, location.id).map((r) => ({
+    id: r.id,
+    type: r.type,
+    busy: segs.filter((x) => x.resourceId === r.id).map(({ start, end }) => ({ start, end })),
+  }));
+  return { staff, resources, bookings };
+}
+
+export function toServiceDto(s: Service): ServiceDto {
+  const def = serviceDef(s);
+  return {
+    id: s.id, categoryId: s.categoryId, name: s.name, description: s.description, price: s.price,
+    durationMinutes: totalMinutes(def), activeMinutes: activeMinutes(def), segments: s.segments,
+    onlineBookable: s.onlineBookable, color: s.color,
+  };
+}
+
+export function toStaffDto(s: Staff): StaffDto {
+  const initials = s.displayName.split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase();
+  return { id: s.id, displayName: s.displayName, title: s.title, initials, color: s.color, serviceIds: s.serviceIds };
+}
+
+export function toBookingDto(ctx: Ctx, b: Booking): BookingDto {
+  const c = ctx.store.customer(ctx.tenantId, b.customerId);
+  return {
+    id: b.id, status: b.status, channel: b.channel, serviceId: b.serviceId, staffId: b.staffId,
+    customer: { id: b.customerId, name: c?.name ?? '–', phone: c?.phone ?? null },
+    start: iso(b.start), end: iso(b.end), price: b.price, note: b.note, version: b.version,
+    segments: b.segments.map((s) => ({
+      index: s.position, label: s.label, start: iso(s.start), end: iso(s.end),
+      blocksStaff: s.blocksStaff, staffId: s.staffId, resourceId: s.resourceId,
+    })),
+  };
+}
+
+export function calendarDay(ctx: Ctx, date: string): CalendarDayDto {
+  const location = primaryLocation(ctx);
+  const opening = openingFor(location, date);
+  const { bookings } = dayState(ctx, location, date);
+  const services = ctx.store.servicesOf(ctx.tenantId);
+  return {
+    date,
+    location: { id: location.id, name: location.name, address: location.address, timeZone: location.timeZone, slotStepMinutes: location.slotStepMinutes },
+    opening: opening ? { start: iso(opening.start), end: iso(opening.end) } : null,
+    staff: ctx.store.staffOf(ctx.tenantId).map((s) => ({
+      ...toStaffDto(s),
+      working: workingFor(s, location, date).map((w) => ({ start: iso(w.start), end: iso(w.end) })),
+    })),
+    resources: ctx.store.resourcesOf(ctx.tenantId, location.id).map((r) => ({ id: r.id, name: r.name, type: r.type })),
+    services: services.map(toServiceDto),
+    bookings: bookings
+      .filter((b) => b.status !== 'held' || (b.holdExpiresAt ?? 0) > ctx.now)
+      .sort((a, b) => a.start - b.start)
+      .map((b) => toBookingDto(ctx, b)),
+  };
+}
+
+export function availability(
+  ctx: Ctx,
+  q: { serviceId: string; date: string; staffId?: string | undefined; channel: 'internal' | 'online' },
+): Result<SlotDto[]> {
+  const location = primaryLocation(ctx);
+  const service = ctx.store.servicesOf(ctx.tenantId).find((s) => s.id === q.serviceId);
+  if (!service || (q.channel === 'online' && !service.onlineBookable)) return { ok: false, status: 404, error: 'service_not_found' };
+  const opening = openingFor(location, q.date);
+  if (!opening) return { ok: true, value: [] };
+  const { staff, resources } = dayState(ctx, location, q.date);
+  const qualified = ctx.store.staffOf(ctx.tenantId).filter((s) => s.serviceIds.includes(service.id));
+  const slots = findSlots({
+    service: serviceDef(service),
+    opening: [opening],
+    staff: qualified.map((s) => staff.get(s.id)!).filter((s) => !q.staffId || s.id === q.staffId),
+    resources,
+    stepMinutes: location.slotStepMinutes,
+    preferredStaffId: q.staffId ?? null,
+    notBefore: q.channel === 'online' ? ctx.now + ONLINE_LEAD_MINUTES * MINUTE : ctx.now - 24 * 60 * MINUTE,
+  });
+  return { ok: true, value: slots.map((s) => ({ start: iso(s.start), end: iso(s.end), staffId: s.staffId })) };
+}
+
+function localDate(location: Location, ms: number): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: location.timeZone }).format(ms);
+}
+
+function suggestAfter(ctx: Ctx, serviceId: string, staffId: string, start: number, channel: 'internal' | 'online'): SlotDto | undefined {
+  const location = primaryLocation(ctx);
+  const res = availability(ctx, { serviceId, staffId, date: localDate(location, start), channel });
+  if (!res.ok) return undefined;
+  // Nearest free time to the one requested (before or after).
+  let best: SlotDto | undefined;
+  for (const s of res.value) {
+    if (!best || Math.abs(Date.parse(s.start) - start) < Math.abs(Date.parse(best.start) - start)) best = s;
+  }
+  return best;
+}
+
+interface PlaceRequest {
+  serviceId: string;
+  staffId: string;
+  start: number;
+  channel: 'internal' | 'online';
+  excludeBookingId?: string;
+}
+
+function planBooking(ctx: Ctx, req: PlaceRequest) {
+  const location = primaryLocation(ctx);
+  const service = ctx.store.servicesOf(ctx.tenantId).find((s) => s.id === req.serviceId);
+  const staffRow = ctx.store.staffOf(ctx.tenantId).find((s) => s.id === req.staffId);
+  if (!service || !staffRow) return { ok: false as const, status: 404 as const, error: 'not_found' };
+  if (!staffRow.serviceIds.includes(service.id)) {
+    return { ok: false as const, status: 409 as const, error: 'slot_unavailable', reason: 'not_qualified' as const };
+  }
+  const date = localDate(location, req.start);
+  const { staff, resources } = dayState(ctx, location, date, req.excludeBookingId);
+  if (req.channel === 'online') {
+    const opening = openingFor(location, date);
+    const end = req.start + totalMinutes(serviceDef(service)) * MINUTE;
+    if (!opening || req.start < opening.start || end > opening.end) {
+      return { ok: false as const, status: 409 as const, error: 'slot_unavailable', reason: 'outside_opening_hours' as const };
+    }
+  }
+  const res = place({
+    service: serviceDef(service),
+    start: req.start,
+    staff: staff.get(staffRow.id)!,
+    resources,
+    ...(req.channel === 'online' ? { notBefore: ctx.now + ONLINE_LEAD_MINUTES * MINUTE } : {}),
+  });
+  if (!res.ok) {
+    return {
+      ok: false as const, status: 409 as const, error: 'slot_unavailable', reason: res.reason,
+      suggestion: suggestAfter(ctx, service.id, staffRow.id, req.start, req.channel),
+    };
+  }
+  return { ok: true as const, service, location, placement: res };
+}
+
+export function createBooking(
+  ctx: Ctx,
+  req: {
+    serviceId: string; staffId: string; start: number; channel: 'internal' | 'online';
+    customer?: { name: string; phone?: string | undefined; email?: string | undefined };
+    note?: string | undefined; asHold?: boolean;
+  },
+): Result<Booking> {
+  const plan = planBooking(ctx, req);
+  if (!plan.ok) return plan;
+  const customer = req.customer
+    ? ctx.store.findOrCreateCustomer(ctx.tenantId, { id: uuidv7(ctx.now), ...req.customer })
+    : null;
+  const id = uuidv7(ctx.now);
+  const booking: Booking = {
+    tenantId: ctx.tenantId, id, locationId: plan.location.id, customerId: customer?.id ?? '', serviceId: plan.service.id,
+    staffId: req.staffId, channel: req.channel, status: req.asHold ? 'held' : 'booked',
+    start: plan.placement.start, end: plan.placement.end, price: plan.service.price, note: req.note ?? null,
+    holdExpiresAt: req.asHold ? ctx.now + HOLD_MINUTES * MINUTE : null, version: 1,
+    segments: plan.placement.segments.map((s) => ({
+      id: uuidv7(ctx.now), position: s.index, label: s.label, start: s.start, end: s.end,
+      blocksStaff: s.blocksStaff, staffId: s.staffId, resourceId: s.resourceId,
+    })),
+  };
+  try {
+    ctx.store.commitBooking(booking, ctx.now);
+  } catch (e) {
+    if (e instanceof SlotTakenError) {
+      return { ok: false, status: 409, error: 'slot_taken', reason: e.kind === 'staff' ? 'staff_busy' : 'resource_unavailable' };
+    }
+    throw e;
+  }
+  if (!req.asHold) afterBooked(ctx, booking);
+  audit(ctx, req.asHold ? 'booking.hold' : 'booking.create', booking.id, null, booking);
+  return { ok: true, value: booking };
+}
+
+export function moveBooking(ctx: Ctx, id: string, req: { staffId: string; start: number; version: number }): Result<Booking> {
+  const current = ctx.store.booking(ctx.tenantId, id);
+  if (!current) return { ok: false, status: 404, error: 'not_found' };
+  if (current.version !== req.version) return { ok: false, status: 409, error: 'conflict', reason: 'version_conflict' };
+  const plan = planBooking(ctx, { serviceId: current.serviceId, staffId: req.staffId, start: req.start, channel: 'internal', excludeBookingId: id });
+  if (!plan.ok) return plan;
+  const before = structuredClone(current);
+  const next: Booking = {
+    ...current, staffId: req.staffId, start: plan.placement.start, end: plan.placement.end, version: current.version + 1,
+    segments: plan.placement.segments.map((s) => ({
+      id: uuidv7(ctx.now), position: s.index, label: s.label, start: s.start, end: s.end,
+      blocksStaff: s.blocksStaff, staffId: s.staffId, resourceId: s.resourceId,
+    })),
+  };
+  try {
+    ctx.store.commitBooking(next, ctx.now, req.version);
+  } catch (e) {
+    if (e instanceof VersionConflictError) return { ok: false, status: 409, error: 'conflict', reason: 'version_conflict' };
+    if (e instanceof SlotTakenError) return { ok: false, status: 409, error: 'slot_taken', reason: 'staff_busy' };
+    throw e;
+  }
+  enqueue(ctx, 'notifications.booking_moved', { bookingId: id });
+  audit(ctx, 'booking.move', id, before, next);
+  return { ok: true, value: next };
+}
+
+export function cancelBooking(ctx: Ctx, id: string): Result<Booking> {
+  const current = ctx.store.booking(ctx.tenantId, id);
+  if (!current) return { ok: false, status: 404, error: 'not_found' };
+  const before = structuredClone(current);
+  const next: Booking = { ...current, status: 'cancelled', version: current.version + 1 };
+  ctx.store.commitBooking(next, ctx.now);
+  enqueue(ctx, 'notifications.booking_cancelled', { bookingId: id });
+  enqueue(ctx, 'waitlist.slot_released', { bookingId: id });
+  audit(ctx, 'booking.cancel', id, before, next);
+  return { ok: true, value: next };
+}
+
+export function confirmHold(
+  ctx: Ctx,
+  holdId: string,
+  req: { customer: { name: string; phone: string; email?: string | undefined }; note?: string | undefined; marketingConsent: boolean },
+): Result<Booking> {
+  const hold = ctx.store.booking(ctx.tenantId, holdId);
+  if (!hold || hold.status !== 'held') return { ok: false, status: 404, error: 'hold_not_found' };
+  if ((hold.holdExpiresAt ?? 0) <= ctx.now) return { ok: false, status: 409, error: 'hold_expired' };
+  const customer = ctx.store.findOrCreateCustomer(ctx.tenantId, { id: uuidv7(ctx.now), ...req.customer });
+  const next: Booking = {
+    ...hold, status: 'booked', customerId: customer.id, note: req.note ?? null, holdExpiresAt: null, version: hold.version + 1,
+  };
+  ctx.store.commitBooking(next, ctx.now);
+  enqueue(ctx, 'crm.consents_recorded', {
+    customerId: customer.id, terms: true, marketing: req.marketingConsent, textVersion: 'demo-1', source: 'online_booking',
+  });
+  afterBooked(ctx, next);
+  audit(ctx, 'booking.confirm_online', next.id, hold, next);
+  return { ok: true, value: next };
+}
+
+/** Side effects never run inline: they go to the outbox (rule 5 in CLAUDE.md). */
+function afterBooked(ctx: Ctx, b: Booking) {
+  enqueue(ctx, 'notifications.booking_confirmed', { bookingId: b.id });
+  enqueue(ctx, 'notifications.schedule_reminder', { bookingId: b.id, at: b.start - 24 * 60 * MINUTE });
+}
+
+function enqueue(ctx: Ctx, topic: string, payload: unknown) {
+  ctx.store.outbox.push({ tenantId: ctx.tenantId, id: uuidv7(ctx.now), topic, payload, createdAt: ctx.now });
+}
+
+function audit(ctx: Ctx, action: string, entityId: string, before: unknown, after: unknown) {
+  ctx.store.audit.push({ tenantId: ctx.tenantId, id: uuidv7(ctx.now), at: ctx.now, actor: ctx.actor, action, entity: 'booking', entityId, before, after });
+}

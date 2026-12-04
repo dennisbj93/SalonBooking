@@ -62,16 +62,16 @@ packages/
 docs/           Arkitektur, ADR'er, faser, compliance
 ```
 
-## Kommandoer (når kodebasen er oprettet)
+## Kommandoer
 
 ```bash
 pnpm install
 pnpm dev            # alle apps lokalt (wrangler dev + vite)
-pnpm test           # unit + integration (vitest, @cloudflare/vitest-pool-workers)
-pnpm test:e2e       # Playwright
+pnpm test           # unit + integration (vitest)
+pnpm db:test        # migrationer + RLS/exclusion-tests mod frisk Postgres
 pnpm typecheck
-pnpm lint
-pnpm db:migrate     # kør migrationer mod lokal Postgres
+pnpm build
+# Planlagt: pnpm test:e2e (Playwright), pnpm lint, pnpm db:migrate
 ```
 
 ## Miljøer
@@ -84,6 +84,10 @@ pnpm db:migrate     # kør migrationer mod lokal Postgres
 - Nye funktioner i betaling, bogføring, lager eller booking kræver tests af samtidighed og idempotency (fx to parallelle kald med samme nøgle).
 - Opdatér `docs/` i samme PR, når en beslutning eller et domæne ændres.
 - Store beslutninger: skriv en ADR i `docs/adr/` (skabelon: `docs/adr/0000-template.md`).
+
+## Udkastets status
+
+Første udkast (se README) kører med en in-memory datastore i `apps/api/src/store/memory.ts`, en demo-session og polling i stedet for Durable Objects. Al forretningslogik ligger allerede i `packages/domain` og skal ikke ændres, når Postgres kobles på; kun repository-laget udskiftes.
 
 ## Dokumentation
 

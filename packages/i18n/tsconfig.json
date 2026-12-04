@@ -1,0 +1,1 @@
+{ "extends": "@salon/config/tsconfig.base.json", "include": ["src"] }
