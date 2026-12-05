@@ -17,4 +17,4 @@ Beslutninger, der påvirker arkitektur, plan eller forretning. Status opdateres,
 | 11 | Pilotsaloner: har du 3–5 saloner, der vil være med fra fase 1? | Afgørende for at ramme rigtigt | Åben |
 | 12 | Sundheds-/klinikbranchen: skal den være med inden for de første 2 år? | Nej, først efter separat compliance-forløb | Åben |
 | 13 | Postgres-udbyder: PlanetScale Postgres (faktureres via Cloudflare) eller Neon? | Afgøres efter latens- og driftstest i fase 0 | Åben |
-| 14 | Provision og løn: skal systemet beregne provision og eksportere til lønsystem, eller gå længere/kortere? | Beregn provision + eksportér til lønsystem (se 14) | Åben |
+| 14 | Provision og løn: skal systemet beregne provision og eksportere til lønsystem, eller gå længere/kortere? | Beregn provision + eksportér til lønsystem (se 14) | Besluttet 5/12: provision + integration med lønsystem. Første adapter vælges efter pilotsalonernes lønsystem |

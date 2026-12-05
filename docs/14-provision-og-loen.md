@@ -1,6 +1,6 @@
 # 14 – Provision og løn
 
-Status: **forslag** (afventer Dennis' valg af ambitionsniveau, se åbne spørgsmål #14).
+Status: **besluttet retning** (5. dec. 2026): systemet beregner provision og integrerer med salonens lønsystem; ingen egen lønkørsel.
 
 ## Ambition
 
@@ -33,11 +33,22 @@ Ren logik i `packages/domain/payroll` (ingen I/O), beregnet ud fra den uforander
 
 Penge i øre, procenter i basispoint, afrunding pr. medarbejder pr. periode (ikke pr. linje) – dokumenteres i en ADR, når reglerne er bekræftet.
 
-## Eksport til lønsystem
+## Integration med lønsystemer
 
-- Outbox-baseret som bogføringen: `PayrollProvider`-interface med adaptere.
-- Første version: **CSV/fil i lønsystemets importformat** + PDF-lønbilag pr. medarbejder. Senere: API-integration til de mest brugte danske lønsystemer (fx Danløn, Dataløn, Salary, Zenegy – afklares med pilotsalonerne).
-- Lønartsmapping pr. virksomhed (provision, drikkepenge, timer → lønsystemets lønarter), ligesom kontomapping i bogføringen.
+`PayrollProvider`-interface i `packages/payroll` med én adapter pr. lønsystem, kørt via outbox og Queue ligesom bogføringen: idempotent, med fejlkø og "send igen". Salonen forbinder sit lønsystem i indstillinger, kobler medarbejdere (vores medarbejder ↔ lønsystemets medarbejdernummer) og lønarter (provision ydelser, provision varer, drikkepenge, timer → lønsystemets koder). Når ejeren/bogholderen godkender en lønperiode, sendes linjerne automatisk.
+
+Undersøgt december 2026 – alle fire store danske systemer kan modtage løndata maskinelt:
+
+| Lønsystem | Hvad vi kan sende | Adgang | Bemærkninger |
+|---|---|---|---|
+| **Danløn** | Lønarter pr. medarbejder (kode, antal, sats, beløb) via `createPayParts`; læse medarbejdere og lønart-metadata | GraphQL. Partnerintegration giver refresh token pr. kunde; access token gælder 5 min. | Maks. 30 kald/min. og ingen samtidige kald – vi samler i få kald pr. periode. |
+| **DataLøn** | Timer/stk. og tillæg på lønkoder pr. medarbejder (som fx TimeLog og Intempus gør) | OpenAPI; kunden giver arbejdsgivernummer + licensnøgle | Lønkoder skal matches med salonens koder. |
+| **Zenegy** | Tillæg/fradrag pr. medarbejder (også bulk) og timeregistreringer | REST med OAuth2 | |
+| **Salary** | Via API (dokumentation på api.salary.dk/docs) | API-klient til os (aftales med Salary) + API-nøgle fra kunden | Om tillæg kan posteres skal bekræftes i dokumentationen. |
+
+Rækkefølge: start med det system, flest pilotsaloner bruger. CSV-eksport findes altid som reserve til salonens bogholder og til andre lønsystemer.
+
+Kilder: [Danløn API](https://api.danlon.dk/doc), [DataLøn OpenAPI](https://openapi.dataloen.dk/documentation), [TimeLog ↔ DataLøn](https://help.timelog.com/en/integrations-api/dataloen), [Zenegy API](https://developers.zenegy.com/reference/review), [Salary API FAQ](https://help.salary.dk/en/articles/14414697-faq-about-salary-api).
 
 ## Rettigheder og privatliv
 
@@ -50,12 +61,12 @@ Penge i øre, procenter i basispoint, afrunding pr. medarbejder pr. periode (ikk
 
 ## Fase
 
-- **Fase 1 (pilot):** tilskrivning af medarbejder på hver salgslinje, provisionsrapport pr. periode (satser for ydelser og varer, minimumsgrundlag), drikkepenge pr. medarbejder, CSV-eksport. Medarbejderens egen omsætning på dashboardet.
-- **Fase 2:** trapper, delte linjer, fradrag for produktforbrug, låste lønperioder med regulering, første API-integration til lønsystem.
+- **Fase 1 (pilot):** tilskrivning af medarbejder på hver salgslinje, provisionsrapport pr. periode (satser for ydelser og varer, minimumsgrundlag), drikkepenge pr. medarbejder, CSV-eksport og første lønsystem-integration. Medarbejderens egen omsætning på dashboardet.
+- **Fase 2:** trapper, delte linjer, fradrag for produktforbrug, låste lønperioder med regulering, flere lønsystem-adaptere.
 - **Fase 4:** timer fra vagtplan/tidsregistrering ind i samme eksport.
 
 ## Åbne spørgsmål
 
 - Hvilke provisionsmodeller bruger pilotsalonerne konkret (overenskomst vs. individuelle aftaler)?
-- Hvilke lønsystemer bruger de?
+- Hvilke lønsystemer bruger de? (bestemmer første adapter)
 - Skal provision kunne beregnes af **booket** omsætning (forventet) eller kun af **betalt** (endelig)? Forslag: forventet til visning, betalt til løn.
