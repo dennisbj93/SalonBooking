@@ -1,0 +1,29 @@
+{
+  "name": "@lightbook/demo",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Static, clickable demo: admin + online booking with the API running in the browser (no server).",
+  "scripts": {
+    "dev": "vite --port 5180",
+    "build:demo": "vite build",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@lightbook/api": "workspace:*",
+    "@lightbook/contracts": "workspace:*",
+    "@lightbook/domain": "workspace:*",
+    "@lightbook/i18n": "workspace:*",
+    "@lightbook/ui": "workspace:*",
+    "hono": "^4.10.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@lightbook/config": "workspace:*",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.1.0",
+    "vite": "^7.2.0"
+  }
+}

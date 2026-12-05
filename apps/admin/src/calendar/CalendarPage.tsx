@@ -32,13 +32,34 @@ export function CalendarPage() {
   useEffect(() => {
     void load();
     const id = setInterval(() => void load(), POLL_MS);
-    return () => clearInterval(id);
+    const refresh = () => void load();
+    window.addEventListener('lightbook:refresh', refresh);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('lightbook:refresh', refresh);
+    };
   }, [load]);
 
+  // Lets an embedding page (the static demo) jump to a booking: lightbook:goto { date, bookingId }.
   useEffect(() => {
-    const url = new URL(location.href);
-    url.searchParams.set('date', date);
-    history.replaceState(null, '', url);
+    const go = (e: Event) => {
+      const d = (e as CustomEvent<{ date: string; bookingId?: string }>).detail;
+      if (!d?.date) return;
+      setDate(d.date);
+      if (d.bookingId) setSelectedId(d.bookingId);
+    };
+    window.addEventListener('lightbook:goto', go);
+    return () => window.removeEventListener('lightbook:goto', go);
+  }, []);
+
+  useEffect(() => {
+    try {
+      const url = new URL(location.href);
+      url.searchParams.set('date', date);
+      history.replaceState(null, '', url);
+    } catch {
+      // Sandboxed frames (e.g. the static demo) may refuse URL changes; the date still works.
+    }
   }, [date]);
 
   useEffect(() => {

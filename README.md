@@ -46,4 +46,8 @@ pnpm typecheck
 pnpm build
 ```
 
-Kræver Node 22+ og pnpm 10. `pnpm db:test` bruger `DATABASE_URL`, eller starter selv en lokal Postgres 16, hvis den er installeret.
+Kræver Node 22+ og pnpm 10.
+
+### Klikbar demo uden server
+
+`pnpm --filter @lightbook/demo build:demo` bygger `tools/demo/dist/`: kalender og onlinebooking som statiske filer, hvor det rigtige API (Hono) kører i browseren med demodata. En onlinebooking dukker op i kalenderen. Kun til demo – `tools/demo` må importere fra `apps/*`, det må apps ikke indbyrdes. `pnpm db:test` bruger `DATABASE_URL`, eller starter selv en lokal Postgres 16, hvis den er installeret.
