@@ -10,6 +10,16 @@ booking → salg (sale) → betalingsforsøg → betaling → kvittering
 
 Hvert led har en reference til det forrige og et fælles `correlation_id`. Fra et bilag i e-conomic kan man klikke tilbage til dagsopgørelsen i vores system og derfra til hvert salg, hver betaling og hver booking.
 
+## I udkastet (december 2026)
+
+Udkastet har en første, kørende version af kæden *betaling → postering → udbetaling*:
+
+- **Betalingsmåder** (`packages/domain/src/accounting/ledger.ts`): onlinebetaling (online), kort på terminal og MobilePay (integreret terminal), kontant, kort på ekstern terminal og bankoverførsel (manuel). Hver betalingsmåde har sin **beholdningskonto**, hvor pengene står, indtil de er i banken: Kasse (kontanter), Tilgodehavende kortindløser, Tilgodehavende MobilePay, Tilgodehavende onlinebetalinger, Tilgodehavende ekstern terminal. Bankoverførsel går direkte til Bank.
+- **Bogføring i samme øjeblik som betalingen.** Et depositum online bogføres som *Dr. tilgodehavende online / Kr. forudbetalinger fra kunder* (gæld). Ved salget flyttes depositummet fra gælden ind i salget, hver betaling debiterer sin beholdningskonto, og der krediteres salg af ydelser, udgående moms (pr. momssats) og drikkepenge (gæld til medarbejdere, ikke omsætning). En udbetaling fra indløseren (eller kontanter indsat i banken) tømmer beholdningskontoen: *Dr. bank + Dr. gebyr / Kr. beholdningskonto*.
+- **Terminalflow.** Kassen sender beløbet til en bestemt terminal (`POST /api/v1/bookings/:id/checkout` → 202 og et betalingsforsøg i status `sent_to_terminal`). Intet bogføres, før terminalen melder tilbage. Godkendt → salg, betalinger, postering og status "gennemført" i én enhed. Afvist eller annulleret → intet bogføres, og man kan prøve igen. Højst ét aktivt forsøg pr. terminal og pr. booking. Delbetaling (fx kontant + resten på kort) afsluttes samlet, når terminalen har godkendt. Kontant kan overstige beløbet; forskellen er byttepenge og bogføres ikke.
+- **Database** (`0002_payments_accounting.sql`): `sales`, `sale_lines`, `payments`, `terminal_attempts`, `settlements`, `journal_entries`, `journal_lines`. En udskudt constraint-trigger afviser enhver postering, der ikke balancerer; journal og salg er append-only for app-rollen; partielle unikke indeks sikrer ét aktivt terminalforsøg pr. terminal og pr. booking.
+- **Forenklet:** terminalen og onlinebetalingen er testudbydere (en "testterminal" i admin simulerer den fysiske NFC-terminal). Gebyrer ved simuleret udbetaling er eksempler. Eksport til e-conomic/Dinero/Billy er kun en outbox-besked (`accounting.journal_entry_posted`). Refusion/kreditnota, kasseoptælling (Z-rapport) og gavekort mangler.
+
 ## Del 1: Betalinger
 
 ### Udbyder-uafhængigt interface
@@ -61,6 +71,8 @@ Overgange er de eneste skrivninger på status og sker med `UPDATE … WHERE stat
 | **Adyen** | Ja, Terminal API (sync og async via cloud), dokumenteret fejlhåndtering og statusforespørgsel | Ja, også i fysisk handel | Ja (online) | Ja | Teknisk bedst dokumenteret. Adyen for Platforms giver embedded payments. Kræver kommerciel aftale og KYC-onboarding af saloner. |
 | **Nexi/Nets** | Connect@Cloud (terminaler forbindes til Nets' cloud; ECR-protokol via partneraftale) | Ja (markedsleder) | Via separat aftale | Ja (Nexi Checkout) | Flest danske saloner har allerede Nets-aftale. Integrationsdokumentation er ikke offentlig; kræver partnerforløb og certificering. |
 | **Stripe** | Ja, Terminal i Danmark (server-driven integration) | **Ikke opført** som understøttet betalingsmetode | Ja (online) | Ja, fremragende | Ikke egnet som eneste terminal i Danmark. Brug til online/depositum og platformens abonnementer. |
+| **Flatpay** (dansk, Herlev) | Ikke offentligt dokumenteret; mindst ét salonbookingsystem nævner integration med Flatpays terminaler | Skal bekræftes | Skal bekræftes | Ja | Dansk alternativ med mange små saloner som kunder. Kræver partnerdialog om cloud-API til terminalen, webhook, Dankort og afregningsrapporter. |
+| **Clearhaus** (dansk indløser, Aarhus, ejet af Unzer) | Fysisk handel siden 2025 med Verifone-terminaler; partnerintegration ikke offentligt beskrevet | Skal bekræftes | – | Ja (online-indløsning) | Dansk indløser. Afklar om POS-løsningen kan styres fra vores system. |
 | **Vipps MobilePay** | ePayment API med `customerInteraction: CUSTOMER_PRESENT` (push til telefonnummer eller QR) | – | Ja | Ja | Direkte integration anbefales for MobilePay i salonen. Webhooks + polling (de kan forsinkes eller mangle). Reservation og capture er separate trin. |
 
 **Anbefaling:** Start kommercielle samtaler med **Adyen (for Platforms)** og **Nexi** parallelt nu, fordi aftaler og certificering tager måneder. Første terminaladapter bygges mod den udbyder, der giver aftale først – Adyen er teknisk hurtigst. MobilePay integreres direkte via Vipps MobilePay ePayment API. Online/depositum: samme udbyder som terminalen, hvis muligt (én afregning at afstemme), ellers Stripe.

@@ -1,0 +1,265 @@
+import { addDays, todayIn } from '@lightbook/domain';
+import { beforeEach, describe, expect, it } from 'vitest';
+import app from '../src/index';
+import { resetStoreForTests } from '../src/middleware/context';
+
+const TZ = 'Europe/Copenhagen';
+// A Wednesday far enough ahead that the lead time never matters.
+const date = (() => {
+  let d = addDays(todayIn(TZ), 7);
+  while (new Date(`${d}T12:00:00Z`).getUTCDay() !== 3) d = addDays(d, 1);
+  return d;
+})();
+
+let n = 0;
+const key = () => `test-key-${++n}-${Math.random()}`;
+const json = (body: unknown, headers: Record<string, string> = {}) => ({
+  method: 'POST',
+  headers: { 'content-type': 'application/json', 'idempotency-key': key(), ...headers },
+  body: JSON.stringify(body),
+});
+
+async function calendar() {
+  const res = await app.request(`/api/v1/calendar?date=${date}`);
+  expect(res.status).toBe(200);
+  return (await res.json()) as any;
+}
+
+beforeEach(() => resetStoreForTests(Date.now()));
+
+describe('admin calendar API', () => {
+  it('returns staff, services and segmented bookings for a day', async () => {
+    const cal = await calendar();
+    expect(cal.staff.length).toBe(4);
+    expect(cal.bookings.length).toBeGreaterThan(5);
+    const colour = cal.services.find((s: any) => s.name === 'Farve og klip');
+    expect(colour.durationMinutes).toBe(115);
+    expect(colour.activeMinutes).toBe(75);
+  });
+
+  it('requires an Idempotency-Key and replays the same response', async () => {
+    const cal = await calendar();
+    const svc = cal.services.find((s: any) => s.name === 'Herreklip');
+    const slots = (await (await app.request(`/api/v1/availability?serviceIds=${svc.id}&date=${date}`)).json()) as any;
+    const slot = slots.slots[0];
+    const body = { serviceIds: [svc.id], staffId: slot.staffId, start: slot.start, customer: { name: 'Test Kunde', phone: '+4511223344' } };
+
+    const missing = await app.request('/api/v1/bookings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    expect(missing.status).toBe(400);
+
+    const req = json(body);
+    const first = await app.request('/api/v1/bookings', req);
+    expect(first.status).toBe(201);
+    const again = await app.request('/api/v1/bookings', req);
+    expect(again.status).toBe(201);
+    expect(again.headers.get('idempotent-replay')).toBe('true');
+    expect(((await again.json()) as any).id).toBe(((await first.json()) as any).id);
+
+    // Same time, new key → the slot is taken, and an alternative is suggested.
+    const clash = await app.request('/api/v1/bookings', json(body));
+    expect(clash.status).toBe(409);
+    const err = (await clash.json()) as any;
+    expect(err.reason).toBe('staff_busy');
+    expect(err.suggestion?.start).toBeDefined();
+  });
+
+  it('exactly one of many parallel attempts on the same time wins', async () => {
+    const cal = await calendar();
+    const svc = cal.services.find((s: any) => s.name === 'Dameklip');
+    const slot = ((await (await app.request(`/api/v1/availability?serviceIds=${svc.id}&date=${date}`)).json()) as any).slots[0];
+    const results = await Promise.all(
+      Array.from({ length: 25 }, (_, i) =>
+        app.request('/api/v1/bookings', json({ serviceIds: [svc.id], staffId: slot.staffId, start: slot.start, customer: { name: `K${i}` } })),
+      ),
+    );
+    expect(results.filter((r) => r.status === 201)).toHaveLength(1);
+    expect(results.filter((r) => r.status === 409)).toHaveLength(24);
+  });
+
+  it('moves a booking with optimistic locking', async () => {
+    const cal = await calendar();
+    const b = cal.bookings[0];
+    const stale = await app.request(`/api/v1/bookings/${b.id}/move`, json({ staffId: b.staffId, start: b.start, version: b.version + 5 }));
+    expect(stale.status).toBe(409);
+    expect(((await stale.json()) as any).reason).toBe('version_conflict');
+    const same = await app.request(`/api/v1/bookings/${b.id}/move`, json({ staffId: b.staffId, start: b.start, version: b.version }));
+    expect(same.status).toBe(200);
+    expect(((await same.json()) as any).version).toBe(b.version + 1);
+  });
+});
+
+describe('public online booking API', () => {
+  it('holds a time, blocks it for others, and confirms it', async () => {
+    const salon = (await (await app.request('/public/v1/salons/salon-nord')).json()) as any;
+    const svc = salon.services.find((s: any) => s.name === 'Farve og klip');
+    let day = date;
+    let avail: any = { slots: [] };
+    for (let i = 0; i < 7 && avail.slots.length === 0; i++, day = addDays(day, 1)) {
+      avail = await (await app.request(`/public/v1/salons/salon-nord/availability?serviceIds=${svc.id}&date=${day}`)).json();
+    }
+    expect(avail.slots.length).toBeGreaterThan(0);
+    const slot = avail.slots[0];
+
+    const hold = await app.request('/public/v1/salons/salon-nord/holds', json({ serviceIds: [svc.id], start: slot.start }));
+    expect(hold.status).toBe(201);
+    const h = (await hold.json()) as any;
+    expect(h.staffId).toBe(slot.staffId);
+
+    const after = (await (await app.request(`/public/v1/salons/salon-nord/availability?serviceIds=${svc.id}&date=${slot.start.slice(0, 10)}&staffId=${h.staffId}`)).json()) as any;
+    expect(after.slots.find((s: any) => s.start === slot.start)).toBeUndefined();
+
+    const confirm = await app.request(
+      '/public/v1/salons/salon-nord/bookings',
+      json({ holdId: h.holdId, customer: { name: 'Online Kunde', phone: '+4520304050' }, acceptedTerms: true }),
+    );
+    // "Farve og klip" requires a 300 kr deposit online.
+    expect(h.prepayment.amount).toBe(30_000);
+    expect(confirm.status).toBe(422);
+    expect(((await confirm.json()) as any).error).toBe('payment_required');
+    const paid = await app.request(
+      '/public/v1/salons/salon-nord/bookings',
+      json({ holdId: h.holdId, customer: { name: 'Online Kunde', phone: '+4520304050' }, acceptedTerms: true, payment: { method: 'test_card' } }),
+    );
+    expect(paid.status).toBe(201);
+    expect(((await paid.json()) as any).paid.amount).toBe(30_000);
+  });
+
+  it('books several services in one booking, colour before cut, with summed price and deposit', async () => {
+    const salon = (await (await app.request('/public/v1/salons/salon-nord')).json()) as any;
+    const cut = salon.services.find((s: any) => s.name === 'Dameklip');
+    const roots = salon.services.find((s: any) => s.name === 'Bundfarve');
+    const ids = `${cut.id},${roots.id}`; // chosen cut first
+    let day = date;
+    let avail: any = { slots: [] };
+    for (let i = 0; i < 7 && avail.slots.length === 0; i++, day = addDays(day, 1)) {
+      avail = await (await app.request(`/public/v1/salons/salon-nord/availability?serviceIds=${ids}&date=${day}`)).json();
+    }
+    const slot = avail.slots[0];
+    expect(Date.parse(slot.end) - Date.parse(slot.start)).toBe((90 + 45) * 60_000);
+    const hold = (await (await app.request('/public/v1/salons/salon-nord/holds', json({ serviceIds: [cut.id, roots.id], start: slot.start }))).json()) as any;
+    expect(hold.total.amount).toBe(149_000);
+    expect(hold.prepayment.amount).toBe(22_400); // 25 % of 895 kr, rounded to whole kroner; the cut has no deposit
+    const cal = (await (await app.request(`/api/v1/calendar?date=${slot.start.slice(0, 10)}`)).json()) as any;
+    const b = cal.bookings.find((x: any) => x.id === hold.holdId);
+    expect(b.serviceIds).toEqual([roots.id, cut.id]);
+    expect(b.segments[0].label).toBe('Påføring af bundfarve');
+  });
+
+  it('only offers staff who can do every chosen service', async () => {
+    const salon = (await (await app.request('/public/v1/salons/salon-nord')).json()) as any;
+    const beard = salon.services.find((s: any) => s.name === 'Skægtrim');
+    const colour = salon.services.find((s: any) => s.name === 'Bundfarve');
+    const res = (await (await app.request(`/public/v1/salons/salon-nord/availability?serviceIds=${beard.id},${colour.id}&date=${date}`)).json()) as any;
+    const mikkel = salon.staff.find((s: any) => s.displayName === 'Mikkel Dahl');
+    expect(res.slots.every((s: any) => s.staffId === mikkel.id)).toBe(true);
+  });
+
+  it('returns 404 for an unknown salon', async () => {
+    expect((await app.request('/public/v1/salons/findes-ikke')).status).toBe(404);
+  });
+});
+
+async function bookOnlineWithDeposit() {
+  const salon = (await (await app.request('/public/v1/salons/salon-nord')).json()) as any;
+  const svc = salon.services.find((s: any) => s.name === 'Farve og klip');
+  let day = date;
+  let avail: any = { slots: [] };
+  for (let i = 0; i < 7 && avail.slots.length === 0; i++, day = addDays(day, 1)) {
+    avail = await (await app.request(`/public/v1/salons/salon-nord/availability?serviceIds=${svc.id}&date=${day}`)).json();
+  }
+  const h = (await (await app.request('/public/v1/salons/salon-nord/holds', json({ serviceIds: [svc.id], start: avail.slots[0].start }))).json()) as any;
+  const b = (await (await app.request('/public/v1/salons/salon-nord/bookings',
+    json({ holdId: h.holdId, customer: { name: 'Kasse Kunde', phone: '+4560708090' }, acceptedTerms: true, payment: { method: 'test_card' } }))).json()) as any;
+  return { bookingId: b.id as string, price: svc.price.amount as number };
+}
+
+async function dayReport() {
+  return (await (await app.request(`/api/v1/accounting/day?date=${todayIn(TZ)}`)).json()) as any;
+}
+
+describe('kasse and bookkeeping', () => {
+  it('pushes the rest to the terminal and only books the sale when the customer has paid', async () => {
+    const { bookingId, price } = await bookOnlineWithDeposit();
+    const terminals = ((await (await app.request('/api/v1/terminals')).json()) as any).terminals;
+    const terminalId = terminals[0].id;
+    const rest = price - 30_000; // 1.295 kr − 300 kr deposit
+
+    const before = await dayReport();
+    const res = await app.request(`/api/v1/bookings/${bookingId}/checkout`, json({
+      payments: [{ method: 'cash', amount: 20_000 }, { method: 'terminal_card', amount: rest - 20_000 + 5_000 }], tip: 5_000, terminalId,
+    }));
+    expect(res.status).toBe(202);
+    const { attempt } = (await res.json()) as any;
+    expect(attempt.status).toBe('sent_to_terminal');
+    expect(attempt.amount.amount).toBe(rest - 20_000 + 5_000);
+
+    // Nothing is booked yet, and neither the booking nor the terminal can start a second payment.
+    expect((await dayReport()).journal.length).toBe(before.journal.length);
+    const again = await app.request(`/api/v1/bookings/${bookingId}/checkout`, json({ payments: [{ method: 'terminal_card', amount: rest }], terminalId }));
+    expect(again.status).toBe(409);
+    const busy = ((await (await app.request('/api/v1/terminals')).json()) as any).terminals[0];
+    expect(busy.current.id).toBe(attempt.id);
+
+    // The customer taps the card on the terminal.
+    const ev = await app.request(`/api/v1/terminal-attempts/${attempt.id}/test-event`, json({ outcome: 'authorised' }));
+    expect(((await ev.json()) as any).status).toBe('authorised');
+    // A repeated webhook is a no-op.
+    await app.request(`/api/v1/terminal-attempts/${attempt.id}/test-event`, json({ outcome: 'authorised' }));
+
+    const after = await dayReport();
+    const sales = after.journal.filter((e: any) => e.kind === 'sale' && e.bookingId === bookingId);
+    expect(sales.length).toBe(1);
+    const lines = Object.fromEntries(sales[0].lines.map((l: any) => [l.account, l.debit.amount - l.credit.amount]));
+    expect(lines).toEqual({
+      customer_prepayments: 30_000, cash: 20_000, terminal_receivable: rest - 20_000 + 5_000,
+      sales_services: -(price - price / 5), output_vat: -(price / 5), tips_payable: -5_000,
+    });
+    const debit = after.journal.flatMap((e: any) => e.lines).reduce((a: number, l: any) => a + l.debit.amount - l.credit.amount, 0);
+    expect(debit).toBe(0);
+
+    const cal = (await (await app.request(`/api/v1/calendar?date=${date}`)).json()) as any;
+    expect(cal.bookings.find((b: any) => b.id === bookingId)?.status ?? 'completed').toBe('completed');
+  });
+
+  it('books nothing when the terminal declines, and allows a new attempt', async () => {
+    const { bookingId, price } = await bookOnlineWithDeposit();
+    const terminalId = ((await (await app.request('/api/v1/terminals')).json()) as any).terminals[0].id;
+    const first = ((await (await app.request(`/api/v1/bookings/${bookingId}/checkout`,
+      json({ payments: [{ method: 'terminal_card', amount: price - 30_000 }], terminalId }))).json()) as any).attempt;
+    await app.request(`/api/v1/terminal-attempts/${first.id}/test-event`, json({ outcome: 'declined' }));
+    expect((await dayReport()).sales.find((s: any) => s.bookingId === bookingId)).toBeUndefined();
+
+    const second = await app.request(`/api/v1/bookings/${bookingId}/checkout`,
+      json({ payments: [{ method: 'mobilepay', amount: price - 30_000 }], terminalId }));
+    expect(second.status).toBe(202);
+  });
+
+  it('completes manual payments at once and gives change in cash', async () => {
+    const { bookingId, price } = await bookOnlineWithDeposit();
+    const due = price - 30_000;
+    const res = await app.request(`/api/v1/bookings/${bookingId}/checkout`,
+      json({ payments: [{ method: 'cash', amount: due + 500 }] }));
+    expect(res.status).toBe(201);
+    const { sale } = (await res.json()) as any;
+    expect(sale.change.amount).toBe(500);
+    // The online deposit counts as part of the sale's payment.
+    expect(sale.payments.map((p: any) => [p.method, p.amount.amount])).toEqual([['online_card', 30_000], ['cash', due]]);
+
+    const report = await dayReport();
+    const cash = report.byMethod.find((m: any) => m.method === 'cash');
+    const settle = await app.request('/api/v1/accounting/settlements', json({ method: 'cash' }));
+    expect(settle.status).toBe(201);
+    const after = await dayReport();
+    expect(after.byMethod.find((m: any) => m.method === 'cash').unsettled.amount).toBe(0);
+    expect(after.accounts.find((a: any) => a.code === 'cash').balance.amount).toBe(0);
+    expect(cash.unsettled.amount).toBeGreaterThanOrEqual(due);
+  });
+
+  it('starts exactly one terminal payment when two checkouts race for the same booking', async () => {
+    const { bookingId, price } = await bookOnlineWithDeposit();
+    const terminals = ((await (await app.request('/api/v1/terminals')).json()) as any).terminals;
+    const results = await Promise.all(terminals.map((x: any) => app.request(`/api/v1/bookings/${bookingId}/checkout`,
+      json({ payments: [{ method: 'terminal_card', amount: price - 30_000 }], terminalId: x.id }))));
+    expect(results.map((r: Response) => r.status).sort()).toEqual([202, 409]);
+  });
+});

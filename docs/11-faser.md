@@ -21,12 +21,13 @@ Ingen synlige features for kunder, men alt det, der er dyrt at ændre senere.
 Det, en salon skal bruge for at skifte fra sit nuværende system:
 
 - Lokationer, medarbejdere, arbejdstider, fravær/ferie, ressourcer.
-- Ydelser med segmenter (aktiv tid/virketid), kompetencer, pris/tid pr. medarbejder.
+- Ydelser med segmenter (aktiv tid/trækketid), kompetencer, pris/tid pr. medarbejder.
 - **Kalender** med dag/uge-visning, flere medarbejdere, drag-and-drop, realtid.
 - **Bookingmotor** med exclusion constraints, holds og onlinebooking (hostet side + widget).
 - Kunder/CRM: kartotek, historik, noter, samtykker, import fra CSV (vigtigt for skift fra konkurrent).
 - SMS/e-mail: bekræftelse, påmindelse, afbud/ombooking-link.
 - **Kasse (POS):** salg af ydelser og varer (simpelt produktkartotek uden lagerstyring), rabatter, kontant, **kortterminal (første udbyder)**, **MobilePay**, delbetaling, refusion/kreditnota, kvittering, kasse-session med X/Z-rapport, elektronisk journal.
+- **Provision:** medarbejder på hver salgslinje, provisionsrapport pr. lønperiode, drikkepenge pr. medarbejder, integration til første lønsystem + CSV-eksport (se 14).
 - **Bogføring:** intern journal, kontomapping, dagsopgørelse til **e-conomic** (første adapter), fejlkø.
 - SaaS: selvbetjent oprettelse, prøveperiode, Stripe Billing med én–to pakker.
 - Superadmin v1: tenants, abonnementer, impersonation, fejlkø.
@@ -39,6 +40,7 @@ Det, en salon skal bruge for at skifte fra sit nuværende system:
 - Lagerstyring pr. lokation, produktforbrug ved behandlinger, optælling, overførsler.
 - Gavekort og klippekort (inkl. salg online), depositum og no-show-gebyr.
 - Ventelister, gentagne bookinger.
+- Provision: trapper, delte linjer, fradrag for produktforbrug, låste lønperioder, flere lønsystem-adaptere.
 - **Dinero** og **Billy**-adaptere; PSP-afregning og afstemning.
 - Udvidede rapporter og statistik; eksport.
 - Abonnementspakker, tilkøbsmoduler, rabatkoder, op-/nedgradering.

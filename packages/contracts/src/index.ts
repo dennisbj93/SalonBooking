@@ -1,0 +1,260 @@
+import { z } from 'zod';
+
+/**
+ * Shared request/response contracts between the API and its clients.
+ * Instants are ISO-8601 strings in UTC; money is integer minor units (øre).
+ */
+
+export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD');
+export const isoInstant = z.iso.datetime({ offset: true });
+export const uuid = z.string().min(1);
+
+export const MoneyDto = z.object({ amount: z.number().int(), currency: z.string().length(3) });
+export type MoneyDto = z.infer<typeof MoneyDto>;
+
+export const SegmentDefDto = z.object({
+  label: z.string(),
+  minutes: z.number().int().positive(),
+  blocksStaff: z.boolean(),
+  resourceType: z.string().nullable(),
+});
+
+export const ServiceDto = z.object({
+  id: uuid,
+  categoryId: uuid,
+  name: z.string(),
+  description: z.string().nullable(),
+  price: MoneyDto,
+  durationMinutes: z.number().int(),
+  activeMinutes: z.number().int(),
+  segments: z.array(SegmentDefDto),
+  onlineBookable: z.boolean(),
+  color: z.string(),
+  /** Order when combined with other services in one booking (lower first, e.g. colour before cut). */
+  comboPosition: z.number().int(),
+  /** What an online client pays up front for this service (amount = resolved for its price). */
+  prepayment: z.object({ mode: z.enum(['none', 'deposit', 'full']), amount: MoneyDto }),
+});
+export type ServiceDto = z.infer<typeof ServiceDto>;
+
+export const ServiceCategoryDto = z.object({ id: uuid, name: z.string(), sortOrder: z.number().int() });
+export type ServiceCategoryDto = z.infer<typeof ServiceCategoryDto>;
+
+export const StaffDto = z.object({
+  id: uuid,
+  displayName: z.string(),
+  title: z.string(),
+  initials: z.string(),
+  color: z.string(),
+  serviceIds: z.array(uuid),
+});
+export type StaffDto = z.infer<typeof StaffDto>;
+
+export const ResourceDto = z.object({ id: uuid, name: z.string(), type: z.string() });
+export type ResourceDto = z.infer<typeof ResourceDto>;
+
+export const LocationDto = z.object({
+  id: uuid,
+  name: z.string(),
+  address: z.string(),
+  timeZone: z.string(),
+  slotStepMinutes: z.number().int(),
+});
+export type LocationDto = z.infer<typeof LocationDto>;
+
+export const BookingSegmentDto = z.object({
+  index: z.number().int(),
+  label: z.string(),
+  start: isoInstant,
+  end: isoInstant,
+  blocksStaff: z.boolean(),
+  staffId: uuid.nullable(),
+  resourceId: uuid.nullable(),
+  serviceId: uuid.nullable(),
+});
+export type BookingSegmentDto = z.infer<typeof BookingSegmentDto>;
+
+export const BookingStatus = z.enum(['held', 'booked', 'arrived', 'completed', 'cancelled', 'no_show']);
+export type BookingStatus = z.infer<typeof BookingStatus>;
+
+export const BookingDto = z.object({
+  id: uuid,
+  status: BookingStatus,
+  channel: z.enum(['internal', 'online']),
+  /** Services in the order they are performed. */
+  serviceIds: z.array(uuid).min(1),
+  staffId: uuid,
+  customer: z.object({ id: uuid, name: z.string(), phone: z.string().nullable() }),
+  start: isoInstant,
+  end: isoInstant,
+  price: MoneyDto,
+  note: z.string().nullable(),
+  payment: z.object({
+    required: MoneyDto,
+    paid: MoneyDto,
+    status: z.enum(['not_required', 'pending', 'paid']),
+  }),
+  version: z.number().int(),
+  segments: z.array(BookingSegmentDto),
+});
+export type BookingDto = z.infer<typeof BookingDto>;
+
+export const CalendarDayDto = z.object({
+  date: isoDate,
+  location: LocationDto,
+  opening: z.object({ start: isoInstant, end: isoInstant }).nullable(),
+  staff: z.array(
+    StaffDto.extend({ working: z.array(z.object({ start: isoInstant, end: isoInstant })) }),
+  ),
+  resources: z.array(ResourceDto),
+  services: z.array(ServiceDto),
+  bookings: z.array(BookingDto),
+});
+export type CalendarDayDto = z.infer<typeof CalendarDayDto>;
+
+export const ConflictReason = z.enum([
+  'outside_working_hours',
+  'staff_busy',
+  'resource_unavailable',
+  'client_busy',
+  'in_past',
+  'outside_opening_hours',
+  'not_qualified',
+]);
+export type ConflictReason = z.infer<typeof ConflictReason>;
+
+export const SlotDto = z.object({ start: isoInstant, end: isoInstant, staffId: uuid });
+export type SlotDto = z.infer<typeof SlotDto>;
+
+/** One booking may hold several services (e.g. colour + cut). */
+export const ServiceIdList = z.array(uuid).min(1).max(5);
+/** Query form: `serviceIds=a,b,c`. */
+const serviceIdsParam = z
+  .string()
+  .transform((v) => v.split(',').filter(Boolean))
+  .pipe(ServiceIdList);
+
+export const AvailabilityQuery = z.object({
+  serviceIds: serviceIdsParam,
+  date: isoDate,
+  staffId: uuid.optional(),
+});
+
+export const CreateBookingRequest = z.object({
+  serviceIds: ServiceIdList,
+  staffId: uuid,
+  start: isoInstant,
+  customer: z.object({
+    name: z.string().trim().min(1).max(120),
+    phone: z.string().trim().max(32).optional(),
+    email: z.email().optional(),
+  }),
+  note: z.string().max(500).optional(),
+});
+export type CreateBookingRequest = z.infer<typeof CreateBookingRequest>;
+
+export const MoveBookingRequest = z.object({
+  staffId: uuid,
+  start: isoInstant,
+  version: z.number().int(),
+});
+export type MoveBookingRequest = z.infer<typeof MoveBookingRequest>;
+
+export const PublicHoldRequest = z.object({
+  serviceIds: ServiceIdList,
+  staffId: uuid.optional(),
+  start: isoInstant,
+});
+export const PublicHoldDto = z.object({
+  holdId: uuid,
+  staffId: uuid,
+  start: isoInstant,
+  end: isoInstant,
+  expiresAt: isoInstant,
+  /** Amount to pay online before the booking is confirmed (0 = pay in the salon). */
+  prepayment: MoneyDto,
+  total: MoneyDto,
+});
+export type PublicHoldDto = z.infer<typeof PublicHoldDto>;
+
+export const PublicConfirmRequest = z.object({
+  holdId: uuid,
+  customer: z.object({
+    name: z.string().trim().min(1).max(120),
+    phone: z.string().trim().min(8).max(32),
+    email: z.email().optional(),
+  }),
+  note: z.string().max(500).optional(),
+  acceptedTerms: z.literal(true),
+  marketingConsent: z.boolean().default(false),
+  /** Required when the hold has a prepayment. Draft: only the built-in test provider. */
+  payment: z.object({ method: z.enum(['test_card']) }).optional(),
+});
+export type PublicConfirmRequest = z.infer<typeof PublicConfirmRequest>;
+
+export const PublicSalonDto = z.object({
+  name: z.string(),
+  tagline: z.string(),
+  location: LocationDto,
+  categories: z.array(ServiceCategoryDto),
+  services: z.array(ServiceDto),
+  staff: z.array(StaffDto.pick({ id: true, displayName: true, title: true, initials: true, color: true, serviceIds: true })),
+});
+export type PublicSalonDto = z.infer<typeof PublicSalonDto>;
+
+export const ApiError = z.object({
+  error: z.string(),
+  reason: ConflictReason.optional(),
+  message: z.string().optional(),
+  suggestion: SlotDto.optional(),
+});
+export type ApiError = z.infer<typeof ApiError>;
+
+// ---------- Kasse, betaling og bogføring ----------
+
+export const PaymentMethodId = z.enum(['online_card', 'terminal_card', 'mobilepay', 'cash', 'external_card', 'bank_transfer']);
+export type PaymentMethodId = z.infer<typeof PaymentMethodId>;
+
+/** Amounts in øre. */
+export const CheckoutRequest = z.object({
+  payments: z.array(z.object({ method: PaymentMethodId, amount: z.number().int().positive() })).min(1).max(5),
+  tip: z.number().int().min(0).default(0),
+  terminalId: uuid.optional(),
+});
+export type CheckoutRequest = z.input<typeof CheckoutRequest>;
+
+export const TerminalEventRequest = z.object({ outcome: z.enum(['authorised', 'declined']) });
+export const SettleRequest = z.object({ method: PaymentMethodId });
+
+export type TerminalAttemptStatus = 'sent_to_terminal' | 'authorised' | 'declined' | 'cancelled' | 'unknown';
+export interface TerminalAttemptDto {
+  id: string; terminalId: string; bookingId: string; method: PaymentMethodId; methodName: string; amount: MoneyDto;
+  status: TerminalAttemptStatus; reference: string | null; saleId: string | null; customer: string | null; createdAt: string;
+}
+export interface TerminalDto { id: string; name: string; provider: string; current: TerminalAttemptDto | null }
+
+export interface SaleDto {
+  id: string; number: number; at: string; bookingId: string | null; customer: string | null;
+  total: MoneyDto; tip: MoneyDto; appliedPrepayment: MoneyDto; change: MoneyDto;
+  lines: Array<{ name: string; gross: MoneyDto }>;
+  payments: Array<{ method: PaymentMethodId; amount: MoneyDto; at: string }>;
+}
+
+export type CheckoutResponse =
+  | { kind: 'completed'; sale: SaleDto }
+  | { kind: 'awaiting_terminal'; attempt: TerminalAttemptDto };
+
+export interface DayReportDto {
+  date: string;
+  sales: SaleDto[];
+  totals: { sales: MoneyDto; tips: MoneyDto; vat: MoneyDto };
+  byMethod: Array<{
+    method: PaymentMethodId; name: string; channel: 'online' | 'terminal' | 'manual'; account: string;
+    count: number; amount: MoneyDto; unsettled: MoneyDto;
+  }>;
+  accounts: Array<{ code: string; name: string; kind: 'asset' | 'liability' | 'revenue' | 'expense'; holding: boolean; balance: MoneyDto }>;
+  journal: Array<{
+    id: string; number: number; at: string; kind: 'prepayment' | 'sale' | 'settlement'; text: string; bookingId: string | null;
+    lines: Array<{ account: string; accountName: string; debit: MoneyDto; credit: MoneyDto }>;
+  }>;
+}

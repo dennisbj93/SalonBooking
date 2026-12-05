@@ -1,0 +1,7 @@
+{
+  "name": "@lightbook/ui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { "./tokens.css": "./src/tokens.css", "./base.css": "./src/base.css" }
+}

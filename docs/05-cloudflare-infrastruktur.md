@@ -44,7 +44,7 @@ Princip: brug Cloudflare-produktet, når det er det rigtige værktøj – ikke f
 - `www.salonensdomæne.dk` – custom hostname via Cloudflare for SaaS
 - `platform.<platform>.dk` – superadmin bag Access
 
-Produktnavn og domæne er ikke besluttet (se åbne spørgsmål).
+Produktnavnet er **LightBook**. Domænet er ikke besluttet (se åbne spørgsmål).
 
 ## Automatisk provisionering (uden manuel deployment)
 
