@@ -25,7 +25,7 @@ paymentRoutes.post('/bookings/:id/checkout', tenantScope, zValidator('json', Che
   const body = c.req.valid('json');
   const res = pay.checkoutBooking(ctx, booking, {
     payments: body.payments.map((p) => ({ method: p.method, amount: money(p.amount) })),
-    tip: money(body.tip), terminalId: body.terminalId,
+    tip: money(body.tip), terminalId: body.terminalId, phone: body.phone,
   });
   if (!res.ok) return c.json(...fail(res));
   return res.value.kind === 'completed'
@@ -33,7 +33,7 @@ paymentRoutes.post('/bookings/:id/checkout', tenantScope, zValidator('json', Che
     : c.json({ kind: 'awaiting_terminal', attempt: pay.toAttemptDto(ctx, res.value.attempt) }, 202);
 });
 
-paymentRoutes.get('/terminals', (c) => c.json({ terminals: pay.terminalsWithState(ctxOf(c)) }));
+paymentRoutes.get('/terminals', (c) => c.json({ terminals: pay.terminalsWithState(ctxOf(c)), appRequests: pay.liveAppRequests(ctxOf(c)) }));
 
 paymentRoutes.get('/terminal-attempts/:id', (c) => {
   const ctx = ctxOf(c);

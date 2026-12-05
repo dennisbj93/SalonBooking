@@ -81,7 +81,8 @@ export interface Terminal { tenantId: string; id: string; locationId: string; na
  * (resolved by a status request – never an automatic retry).
  */
 export interface TerminalAttempt {
-  tenantId: string; id: string; terminalId: string; bookingId: string; method: PaymentMethod; amount: Money;
+  /** A card terminal attempt has terminalId; a MobilePay request has the customer's phone instead. */
+  tenantId: string; id: string; terminalId: string | null; phone: string | null; bookingId: string; method: PaymentMethod; amount: Money;
   status: 'sent_to_terminal' | 'authorised' | 'declined' | 'cancelled' | 'unknown';
   reference: string | null; createdAt: number; completedAt: number | null; saleId: string | null;
   /** The rest of the checkout (manual payments, tip) completed together with the terminal payment. */

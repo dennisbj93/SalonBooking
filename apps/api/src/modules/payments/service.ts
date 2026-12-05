@@ -1,5 +1,5 @@
 import {
-  ACCOUNTS, balances, money, vatFromGross, PAYMENT_METHODS, postCreditNote, postPrepayment, postPrepaymentRefund, postSale, postSettlement, sum as sumMoney,
+  ACCOUNTS, balances, isIntegrated, money, normalizeDanishPhone, vatFromGross, PAYMENT_METHODS, postCreditNote, postPrepayment, postPrepaymentRefund, postSale, postSettlement, sum as sumMoney,
   type AccountCode, type JournalDraft, type Money, type PaymentMethod,
 } from '@lightbook/domain';
 import { uuidv7 } from '../../lib/ids';
@@ -58,8 +58,10 @@ export function recordOnlinePrepayment(ctx: PayCtx, booking: Booking, at = ctx.n
 export interface CheckoutInput {
   payments: Array<{ method: PaymentMethod; amount: Money }>;
   tip: Money;
-  /** Required when a payment uses an integrated terminal method. */
+  /** Required when a payment uses the card terminal. */
   terminalId?: string | undefined;
+  /** Required for MobilePay: the customer's mobile number the request is sent to. */
+  phone?: string | undefined;
 }
 
 export type CheckoutOutcome =
@@ -145,27 +147,31 @@ const isLive = (a: TerminalAttempt) => a.status === 'sent_to_terminal' || a.stat
 export function checkoutBooking(ctx: PayCtx, booking: Booking, input: CheckoutInput, at = ctx.now): PayResult<CheckoutOutcome> {
   const plan = planCheckout(ctx, booking, input);
   if (!plan.ok) return plan;
-  const integrated = plan.value.kept.filter((p) => PAYMENT_METHODS[p.method].channel === 'terminal');
+  const integrated = plan.value.kept.filter((p) => isIntegrated(p.method));
   if (integrated.length === 0) return { ok: true, value: { kind: 'completed', sale: commitSale(ctx, booking, plan.value, input.tip, {}, at) } };
   if (integrated.length > 1) return { ok: false, status: 422, error: 'one_terminal_payment_per_checkout' };
+  const pay = integrated[0]!;
+  const viaApp = PAYMENT_METHODS[pay.method].channel === 'app';
 
-  const terminal = ctx.store.terminals.find((t) => t.tenantId === ctx.tenantId && t.id === input.terminalId);
-  if (!terminal) return { ok: false, status: 422, error: 'terminal_required' };
+  const terminal = viaApp ? null : ctx.store.terminals.find((t) => t.tenantId === ctx.tenantId && t.id === input.terminalId);
+  if (!viaApp && !terminal) return { ok: false, status: 422, error: 'terminal_required' };
+  const phone = viaApp ? normalizeDanishPhone(input.phone ?? '') : null;
+  if (viaApp && !phone) return { ok: false, status: 422, error: 'phone_required' };
   const live = ctx.store.terminalAttempts.filter((a) => a.tenantId === ctx.tenantId && isLive(a));
   // One active transaction per physical terminal (production: PaymentTerminal Durable Object)
   // and per booking (production: partial unique index).
   if (live.some((a) => a.bookingId === booking.id)) return { ok: false, status: 409, error: 'payment_in_progress' };
-  if (live.some((a) => a.terminalId === terminal.id)) return { ok: false, status: 409, error: 'terminal_busy' };
+  if (terminal && live.some((a) => a.terminalId === terminal.id)) return { ok: false, status: 409, error: 'terminal_busy' };
 
-  const pay = integrated[0]!;
   const attempt: TerminalAttempt = {
-    tenantId: ctx.tenantId, id: uuidv7(at), terminalId: terminal.id, bookingId: booking.id, method: pay.method, amount: pay.amount,
+    tenantId: ctx.tenantId, id: uuidv7(at), terminalId: terminal?.id ?? null, phone, bookingId: booking.id, method: pay.method, amount: pay.amount,
     status: 'sent_to_terminal', reference: null, createdAt: at, completedAt: null, saleId: null,
     pending: { payments: input.payments, tip: input.tip },
   };
   ctx.store.terminalAttempts.push(attempt);
-  // Production: provider.startTerminalPayment() → Adyen Terminal API / Nexi Connect@Cloud / MobilePay ePayment.
-  enqueue(ctx, 'payments.terminal_request_sent', { attemptId: attempt.id, terminalId: terminal.id });
+  // Production: provider.startTerminalPayment() → Adyen Terminal API / Nexi Connect@Cloud,
+  // or Vipps MobilePay ePayment with the customer's phone number (push to the app).
+  enqueue(ctx, viaApp ? 'payments.app_request_sent' : 'payments.terminal_request_sent', { attemptId: attempt.id });
   return { ok: true, value: { kind: 'awaiting_terminal', attempt } };
 }
 
@@ -192,8 +198,8 @@ export function handleTerminalResult(
     enqueue(ctx, 'payments.orphan_terminal_payment', { attemptId });
     return { ok: true, value: attempt };
   }
-  const idx = plan.value.kept.findIndex((p) => PAYMENT_METHODS[p.method].channel === 'terminal');
-  const ref = result.reference ?? `trm_${attempt.id.slice(-12)}`;
+  const idx = plan.value.kept.findIndex((p) => isIntegrated(p.method));
+  const ref = result.reference ?? `${attempt.phone ? 'mp' : 'trm'}_${attempt.id.slice(-12)}`;
   const sale = commitSale(ctx, booking, plan.value, attempt.pending.tip, { [idx]: ref }, at);
   Object.assign(attempt, { status: 'authorised', completedAt: at, reference: ref, saleId: sale.id });
   return { ok: true, value: attempt };
@@ -205,6 +211,11 @@ export function cancelTerminalAttempt(ctx: PayCtx, attemptId: string): PayResult
   // Production: provider.cancelTerminalPayment(); if the terminal already took the money, its result wins.
   if (attempt.status === 'sent_to_terminal') Object.assign(attempt, { status: 'cancelled', completedAt: ctx.now });
   return { ok: true, value: attempt };
+}
+
+/** Live MobilePay requests waiting for the customer to approve in the app. */
+export function liveAppRequests(ctx: PayCtx) {
+  return ctx.store.terminalAttempts.filter((a) => a.tenantId === ctx.tenantId && a.phone && isLive(a)).map((a) => toAttemptDto(ctx, a));
 }
 
 export function terminalsWithState(ctx: PayCtx) {
@@ -222,7 +233,7 @@ export function toAttemptDto(ctx: PayCtx, a: TerminalAttempt) {
   const b = ctx.store.booking(ctx.tenantId, a.bookingId);
   const customer = b ? ctx.store.customer(ctx.tenantId, b.customerId)?.name ?? null : null;
   return {
-    id: a.id, terminalId: a.terminalId, bookingId: a.bookingId, method: a.method, methodName: PAYMENT_METHODS[a.method].name,
+    id: a.id, terminalId: a.terminalId, phone: a.phone, bookingId: a.bookingId, method: a.method, methodName: PAYMENT_METHODS[a.method].name,
     amount: a.amount, status: a.status, reference: a.reference, saleId: a.saleId, customer,
     createdAt: new Date(a.createdAt).toISOString(),
   };

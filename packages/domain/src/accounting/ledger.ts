@@ -33,20 +33,30 @@ export type AccountCode = keyof typeof ACCOUNTS;
 
 /**
  * How the customer paid. `channel` tells how the payment reached us:
- * online (web checkout), terminal (integrated card terminal / MobilePay in the
- * salon, result from the provider) or manual (registered by staff: cash, an
+ * online (web checkout), terminal (integrated card terminal in the salon,
+ * result from the provider), app (a payment request to the customer's phone,
+ * approved in the MobilePay app) or manual (registered by staff: cash, an
  * external non-integrated terminal, bank transfer).
  */
 export const PAYMENT_METHODS = {
   online_card: { name: 'Onlinebetaling', channel: 'online', account: 'online_receivable' },
   terminal_card: { name: 'Kort (terminal)', channel: 'terminal', account: 'terminal_receivable' },
-  mobilepay: { name: 'MobilePay', channel: 'terminal', account: 'mobilepay_receivable' },
+  mobilepay: { name: 'MobilePay', channel: 'app', account: 'mobilepay_receivable' },
   cash: { name: 'Kontant', channel: 'manual', account: 'cash' },
   external_card: { name: 'Kort (ekstern terminal)', channel: 'manual', account: 'external_card_receivable' },
   bank_transfer: { name: 'Bankoverførsel', channel: 'manual', account: 'bank' },
-} as const satisfies Record<string, { name: string; channel: 'online' | 'terminal' | 'manual'; account: AccountCode }>;
+} as const satisfies Record<string, { name: string; channel: 'online' | 'terminal' | 'app' | 'manual'; account: AccountCode }>;
 
 export type PaymentMethod = keyof typeof PAYMENT_METHODS;
+
+/** Taken in the salon through a provider (terminal or app): nothing is booked until the provider confirms. */
+export const isIntegrated = (m: PaymentMethod) => PAYMENT_METHODS[m].channel === 'terminal' || PAYMENT_METHODS[m].channel === 'app';
+
+/** Danish mobile number as +45XXXXXXXX, or null if it is not 8 digits (optionally with +45/0045). */
+export function normalizeDanishPhone(input: string): string | null {
+  const digits = input.replace(/[\s-]/g, '').replace(/^(\+45|0045)/, '');
+  return /^[2-9]\d{7}$/.test(digits) ? `+45${digits}` : null;
+}
 
 export interface JournalLine {
   account: AccountCode;

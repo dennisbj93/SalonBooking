@@ -1,4 +1,4 @@
-import type { TerminalDto } from '@lightbook/contracts';
+import type { TerminalAttemptDto, TerminalDto } from '@lightbook/contracts';
 import { formatMoney } from '@lightbook/domain';
 import { t } from '@lightbook/i18n';
 import { useEffect, useState } from 'react';
@@ -11,11 +11,12 @@ import { api, notifyChanged } from '../lib/api';
  */
 export function TerminalSimulator() {
   const [terminals, setTerminals] = useState<TerminalDto[]>([]);
+  const [appRequests, setAppRequests] = useState<TerminalAttemptDto[]>([]);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    const load = () => api.terminals().then((r) => alive && setTerminals(r.terminals)).catch(() => undefined);
+    const load = () => api.terminals().then((r) => { if (alive) { setTerminals(r.terminals); setAppRequests(r.appRequests); } }).catch(() => undefined);
     void load();
     const id = setInterval(load, 1000);
     window.addEventListener('lightbook:refresh', load);
@@ -23,10 +24,12 @@ export function TerminalSimulator() {
   }, []);
 
   const active = terminals.find((x) => x.current) ?? null;
-  if (!active?.current) return null;
-  const a = active.current;
+  const request = appRequests[0] ?? null;
+  const a = active?.current ?? request;
+  if (!a) return null;
 
   async function send(outcome: 'authorised' | 'declined') {
+    if (!a) return;
     setBusy(true);
     try {
       await api.terminalEvent(a.id, outcome);
@@ -36,6 +39,24 @@ export function TerminalSimulator() {
     }
   }
 
+  if (!active?.current && request) {
+    return (
+      <div className="terminal-sim" role="dialog" aria-label={t('terminal.appTitle')}>
+        <div className="terminal-sim__note"><b>{t('terminal.sim')}</b> · {t('terminal.appTitle')}</div>
+        <div className="phone-sim">
+          <div className="phone-sim__app">MobilePay</div>
+          <div className="phone-sim__label">{t('terminal.appRequest')}</div>
+          <div className="phone-sim__amount">{formatMoney(request.amount as Parameters<typeof formatMoney>[0])}</div>
+          <div className="phone-sim__to">Salon Nord · {request.phone?.replace(/^\+45(\d{2})(\d{2})(\d{2})(\d{2})$/, '+45 $1 $2 $3 $4')}</div>
+          <div className="phone-sim__keys">
+            <button className="btn btn--primary" disabled={busy} onClick={() => send('authorised')}>{t('terminal.appApprove')}</button>
+            <button className="btn" disabled={busy} onClick={() => send('declined')}>{t('terminal.decline')}</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (!active) return null;
   return (
     <div className="terminal-sim" role="dialog" aria-label={t('terminal.sim')}>
       <div className="terminal-sim__note"><b>{t('terminal.sim')}</b> · {t('terminal.simNote')}</div>

@@ -434,3 +434,28 @@ a.sale__no:hover { color: var(--color-accent); text-decoration: underline; }
   .sheet-backdrop { align-items: flex-end; padding: 0; }
   .sheet { width: 100%; border-radius: 18px 18px 0 0; padding: 20px 16px calc(16px + env(safe-area-inset-bottom)); animation: sheet-in 180ms ease-out; }
 }
+
+/* ---------- Payment confirmation ---------- */
+.sheet__eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--color-ink-faint); font-weight: 500; }
+.sheet__amount { font-family: var(--font-display); font-size: 34px; font-weight: 500; font-variant-numeric: tabular-nums; margin: -4px 0 4px; }
+.sheet__rows { list-style: none; margin: 0 0 6px; padding: 0; border-top: 1px solid var(--color-border); }
+.sheet__rows li { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--color-border); font-size: 14px; }
+.sheet__form { display: flex; flex-direction: column; gap: 10px; }
+.sheet__go { height: 48px; font-size: 15px; }
+.phone-input { display: flex; align-items: center; gap: 8px; border: 1px solid var(--color-border-strong); border-radius: 12px; padding: 0 12px; background: var(--color-surface); }
+.phone-input span { color: var(--color-ink-muted); font-weight: 600; }
+.phone-input .input { border: 0; box-shadow: none; flex: 1; font-size: 20px; letter-spacing: .04em; height: 52px; padding: 0; background: none; outline: none; }
+.phone-input:focus-within { border-color: var(--color-accent); box-shadow: inset 0 0 0 1px var(--color-accent); }
+.amount-input--big { font-size: 15px; }
+.amount-input--big .input { width: 140px; font-size: 20px; height: 48px; }
+.tag--app { background: #e4e6f6; color: #3b4a9c; margin-left: 0; }
+.method:disabled { opacity: .5; }
+.phone-sim { background: #1d1d1f; color: #fff; border-radius: 26px; padding: 18px 16px 14px; display: flex; flex-direction: column; gap: 4px; align-items: center; text-align: center; }
+.phone-sim__app { font-weight: 700; color: #6f8cff; letter-spacing: .02em; }
+.phone-sim__label { font-size: 12px; color: #b8b8bf; }
+.phone-sim__amount { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.phone-sim__to { font-size: 12px; color: #b8b8bf; margin-bottom: 8px; }
+.phone-sim__keys { display: flex; gap: 8px; width: 100%; }
+.phone-sim__keys .btn { flex: 1; height: 40px; }
+.phone-sim__keys .btn--primary { background: #5a78ff; border-color: #5a78ff; }
+.phone-sim__keys .btn:not(.btn--primary) { color: #fff; background: #3a3a3c; border-color: #3a3a3c; }

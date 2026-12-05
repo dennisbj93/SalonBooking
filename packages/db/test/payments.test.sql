@@ -60,6 +60,23 @@ do $$ begin
 end $$;
 rollback;
 
+-- 4b. MobilePay is a request to a phone number, never to a terminal.
+begin;
+set local app.tenant_id = '00000000-0000-0000-0000-00000000000a';
+insert into terminal_attempts (tenant_id, id, terminal_id, phone, booking_id, method, amount, status, pending_checkout)
+  values (app.current_tenant(), gen_random_uuid(), null, '+4520412345', '70000000-0000-0000-0000-000000000001',
+          'mobilepay', 39500, 'cancelled', '{}');
+do $$ begin
+  begin
+    insert into terminal_attempts (tenant_id, id, terminal_id, phone, booking_id, method, amount, status, pending_checkout)
+      values (app.current_tenant(), gen_random_uuid(), null, null, '70000000-0000-0000-0000-000000000001',
+              'mobilepay', 39500, 'sent_to_terminal', '{}');
+    raise exception 'MobilePay request without phone was accepted';
+  exception when check_violation then null; -- expected
+  end;
+end $$;
+rollback;
+
 -- 5. A sale line can only be credited once.
 begin;
 set local app.tenant_id = '00000000-0000-0000-0000-00000000000a';

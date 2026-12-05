@@ -290,7 +290,9 @@ export const terminalAttempts = pgTable(
   {
     tenantId: tenantId(),
     id: uuid('id').notNull(),
-    terminalId: uuid('terminal_id').notNull(),
+    terminalId: uuid('terminal_id'),
+    /** MobilePay requests: the customer's number (E.164) instead of a terminal (0004). */
+    phone: text('phone'),
     bookingId: uuid('booking_id').notNull(),
     method: text('method').notNull(),
     amount: money('amount').notNull(),

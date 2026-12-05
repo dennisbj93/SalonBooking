@@ -211,7 +211,7 @@ function seedCheckouts(store: MemoryStore, now: number) {
     const at = b.end + Math.floor(rnd() * 5) * MINUTE;
     const payments = due + tip > 0 ? [{ method, amount: money(amount) }] : [];
     if (!payments.length) payments.push({ method: 'cash', amount: money(0) });
-    const res = checkoutBooking(ctx, b, { payments: payments.filter((p) => p.amount.amount > 0), tip: money(tip), terminalId: DEMO_TERMINAL_ID }, at);
+    const res = checkoutBooking(ctx, b, { payments: payments.filter((p) => p.amount.amount > 0), tip: money(tip), terminalId: DEMO_TERMINAL_ID, phone: '+4520000000' }, at);
     if (res.ok && res.value.kind === 'awaiting_terminal') handleTerminalResult(ctx, res.value.attempt.id, { outcome: 'authorised' }, at + MINUTE);
   }
   // One unhappy customer got the last treatment of a combination credited.

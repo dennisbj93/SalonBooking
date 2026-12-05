@@ -224,6 +224,8 @@ export const CheckoutRequest = z.object({
   payments: z.array(z.object({ method: PaymentMethodId, amount: z.number().int().positive() })).min(1).max(5),
   tip: z.number().int().min(0).default(0),
   terminalId: uuid.optional(),
+  /** MobilePay: the customer's mobile number the payment request is sent to. */
+  phone: z.string().max(20).optional(),
 });
 export type CheckoutRequest = z.input<typeof CheckoutRequest>;
 
@@ -232,10 +234,11 @@ export const SettleRequest = z.object({ method: PaymentMethodId });
 
 export type TerminalAttemptStatus = 'sent_to_terminal' | 'authorised' | 'declined' | 'cancelled' | 'unknown';
 export interface TerminalAttemptDto {
-  id: string; terminalId: string; bookingId: string; method: PaymentMethodId; methodName: string; amount: MoneyDto;
+  id: string; terminalId: string | null; phone: string | null; bookingId: string; method: PaymentMethodId; methodName: string; amount: MoneyDto;
   status: TerminalAttemptStatus; reference: string | null; saleId: string | null; customer: string | null; createdAt: string;
 }
 export interface TerminalDto { id: string; name: string; provider: string; current: TerminalAttemptDto | null }
+export interface TerminalsResponse { terminals: TerminalDto[]; appRequests: TerminalAttemptDto[] }
 
 export interface SaleDto {
   id: string; number: number; at: string; bookingId: string | null; customer: string | null;

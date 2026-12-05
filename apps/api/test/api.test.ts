@@ -249,8 +249,26 @@ describe('kasse and bookkeeping', () => {
     expect((await dayReport()).sales.find((s: any) => s.bookingId === bookingId)).toBeUndefined();
 
     const second = await app.request(`/api/v1/bookings/${bookingId}/checkout`,
-      json({ payments: [{ method: 'mobilepay', amount: price - 30_000 }], terminalId }));
+      json({ payments: [{ method: 'terminal_card', amount: price - 30_000 }], terminalId }));
     expect(second.status).toBe(202);
+  });
+
+  it('sends MobilePay as a request to the customer\'s phone and books it when approved in the app', async () => {
+    const { bookingId, price } = await bookOnlineWithDeposit();
+    const pay = (body: object) => app.request(`/api/v1/bookings/${bookingId}/checkout`, json({ payments: [{ method: 'mobilepay', amount: price - 30_000 }], ...body }));
+    expect(((await (await pay({})).json()) as any).error).toBe('phone_required');
+    expect(((await (await pay({ phone: '1234' })).json()) as any).error).toBe('phone_required');
+    const res = await pay({ phone: '20 41 13 21' });
+    expect(res.status).toBe(202);
+    const { attempt } = (await res.json()) as any;
+    expect([attempt.phone, attempt.terminalId]).toEqual(['+4520411321', null]);
+    // Both terminals stay free, and the request shows up for the simulated app.
+    const state = (await (await app.request('/api/v1/terminals')).json()) as any;
+    expect(state.terminals.every((x: any) => x.current === null)).toBe(true);
+    expect(state.appRequests.map((a: any) => a.id)).toEqual([attempt.id]);
+    await app.request(`/api/v1/terminal-attempts/${attempt.id}/test-event`, json({ outcome: 'authorised' }));
+    const sale = (await dayReport()).sales.find((s: any) => s.bookingId === bookingId);
+    expect(sale.payments.map((p: any) => p.method).sort()).toEqual(['mobilepay', 'online_card']);
   });
 
   it('completes manual payments at once and gives change in cash', async () => {

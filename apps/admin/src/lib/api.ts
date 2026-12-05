@@ -1,6 +1,6 @@
 import type {
   ApiError, BookingDto, CalendarDayDto, CheckoutRequest, CheckoutResponse, CreditRequest, SaleDto, CreateBookingRequest, DayReportDto, MoveBookingRequest,
-  InvoiceDto, InvoiceRowDto, PaymentMethodId, SlotDto, TerminalAttemptDto, TerminalDto,
+  InvoiceDto, InvoiceRowDto, PaymentMethodId, SlotDto, TerminalAttemptDto, TerminalsResponse,
 } from '@lightbook/contracts';
 
 export class ApiRequestError extends Error {
@@ -34,7 +34,7 @@ export const api = {
     request<BookingDto>(`/api/v1/bookings/${id}/cancel`, { method: 'POST', idempotent: true }),
   checkout: (id: string, body: CheckoutRequest) =>
     request<CheckoutResponse>(`/api/v1/bookings/${id}/checkout`, { method: 'POST', body: JSON.stringify(body), idempotent: true }),
-  terminals: () => request<{ terminals: TerminalDto[] }>('/api/v1/terminals'),
+  terminals: () => request<TerminalsResponse>('/api/v1/terminals'),
   attempt: (id: string) => request<TerminalAttemptDto>(`/api/v1/terminal-attempts/${id}`),
   cancelAttempt: (id: string) =>
     request<TerminalAttemptDto>(`/api/v1/terminal-attempts/${id}/cancel`, { method: 'POST', idempotent: true }),
