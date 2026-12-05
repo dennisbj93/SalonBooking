@@ -12,7 +12,7 @@ const TZ = 'Europe/Copenhagen';
 const kr = (m: { amount: number }) => formatMoney(money(m.amount));
 
 /** Kasse og bogføring: today's payments per method, holding accounts and the journal. */
-export function PosPage() {
+export function PosPage({ onOpenInvoice }: { onOpenInvoice: (id: string) => void }) {
   const [date, setDate] = useState(() => todayInZone(TZ));
   const [report, setReport] = useState<DayReportDto | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -103,7 +103,8 @@ export function PosPage() {
                 const partly = !credit && s.creditedLines.length > 0 && !fully;
                 return (
                   <li key={s.id} className={`sale${credit ? ' sale--credit' : ''}`}>
-                    <span className="sale__no">#{s.number}</span>
+                    <a className="sale__no" href={`#fakturaer/${s.id}`} onClick={(e) => { e.preventDefault(); onOpenInvoice(s.id); }}
+                      title={t('invoices.invoice', { number: s.number })}>#{s.number}</a>
                     <span className="sale__time muted">{fmtTime(s.at, TZ)}</span>
                     <span className="sale__main">
                       <b>{s.customer ?? '–'}</b>

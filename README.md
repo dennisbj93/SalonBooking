@@ -19,6 +19,7 @@ Et klikbart udkast af salon-kernen ovenpå arkitekturplanen:
 | Onlinebooking | Mobile-first flow i 4 trin: behandlinger → frisør (eller "første ledige") → tid → oplysninger med samtykker → bekræftelse | `apps/sites` |
 | Kombinationer | Kunden kan vælge op til 5 behandlinger i én booking (fx farve + klip + kur). De udføres i fast rækkefølge (farve før klip), kun frisører der kan alle behandlinger vises, og kalenderen viser hver del i sin farve | `packages/domain`, alle apps |
 | Kasse og bogføring | Betal en booking med kort/MobilePay på terminal, kontant, ekstern terminal eller bankoverførsel, også delt. Beløbet sendes til terminalen, og salget bogføres først, når kunden har betalt. Hver betaling bogføres straks som en postering, der altid balancerer, på betalingsmådens beholdningskonto; udbetalinger flytter pengene til Bank minus gebyr. Kassesiden viser dagens betalinger, beholdning og posteringer | `packages/domain/src/accounting`, `apps/api/src/modules/payments`, `apps/admin/src/pos` |
+| Fakturaer | Fanen Fakturaer viser alle fakturaer og kreditnotaer med periode, søgning på nummer eller kunde og status (betalt, delvist krediteret, krediteret). Hver faktura vises som et dokument med salonens CVR, linjer ekskl./inkl. moms, moms pr. sats, forudbetaling, drikkepenge, betalinger med reference og tilknyttede kreditnotaer; den kan printes/gemmes som PDF og krediteres direkte | `apps/admin/src/invoices`, `GET /api/v1/invoices` |
 | Forudbetaling | Regel pr. behandling: ingen, depositum (beløb eller procent) eller fuld forudbetaling. Gælder kun onlinebooking; kalenderen viser betalingsstatus. Udkastet bruger en testbetaling i stedet for en rigtig betalingsudbyder | `packages/domain/src/booking/prepayment.ts`, `apps/api` |
 
 ![Kalender](docs/udkast/admin-kalender.png)
@@ -29,11 +30,13 @@ Et klikbart udkast af salon-kernen ovenpå arkitekturplanen:
 ![Betaling](docs/udkast/kasse-betaling.png)
 ![Terminal](docs/udkast/kasse-terminal.png)
 ![Kasse og bogføring](docs/udkast/kasse-bogfoering.png)
+![Fakturaer](docs/udkast/fakturaer.png)
+![Faktura](docs/udkast/faktura.png)
 
 ### Det antager udkastet (ikke endeligt besluttet – se `docs/aabne-spoergsmaal.md`)
 
 - **Postgres via Hyperdrive + RLS** i stedet for D1 pr. salon (spørgsmål 1). Skemaet og RLS-testene er skrevet til Postgres.
-- **MVP-afgrænsningen** (spørgsmål 4): kalender og booking først. Kasse og bogføring er ikke med i udkastet.
+- **MVP-afgrænsningen** (spørgsmål 4): kalender og booking først. Kasse, fakturaer og bogføring er med i udkastet som første version.
 - **Betaling** bruger testudbydere: onlinebetalingen godkendes altid, og en testterminal i admin simulerer den fysiske NFC-terminal. Bogføringen er intern; eksport til økonomisystemet er endnu kun en outbox-besked.
 - **Forudbetaling** bruger en testbetaling (`apps/api/src/modules/payments/test-provider.ts`). Betalingsudbyder (Adyen/Nexi) vælges senere; et depositum skal bogføres som forudbetaling (gæld), indtil behandlingen er udført.
 

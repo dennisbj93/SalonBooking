@@ -1,6 +1,6 @@
 import type {
   ApiError, BookingDto, CalendarDayDto, CheckoutRequest, CheckoutResponse, CreditRequest, SaleDto, CreateBookingRequest, DayReportDto, MoveBookingRequest,
-  PaymentMethodId, SlotDto, TerminalAttemptDto, TerminalDto,
+  InvoiceDto, InvoiceRowDto, PaymentMethodId, SlotDto, TerminalAttemptDto, TerminalDto,
 } from '@lightbook/contracts';
 
 export class ApiRequestError extends Error {
@@ -45,6 +45,11 @@ export const api = {
     request<SaleDto>(`/api/v1/sales/${saleId}/credit`, { method: 'POST', body: JSON.stringify(body), idempotent: true }),
   noShow: (bookingId: string, keepDeposit: boolean) =>
     request<{ fee: SaleDto | null }>(`/api/v1/bookings/${bookingId}/no-show`, { method: 'POST', body: JSON.stringify({ keepDeposit }), idempotent: true }),
+  invoices: (q: { from: string; to: string; q?: string; kind: 'all' | 'sale' | 'credit_note' }) => {
+    const qs = new URLSearchParams({ from: q.from, to: q.to, kind: q.kind, ...(q.q ? { q: q.q } : {}) });
+    return request<{ invoices: InvoiceRowDto[] }>(`/api/v1/invoices?${qs}`);
+  },
+  invoice: (id: string) => request<InvoiceDto>(`/api/v1/invoices/${id}`),
   dayReport: (date: string) => request<DayReportDto>(`/api/v1/accounting/day?date=${date}`),
   settle: (method: PaymentMethodId) =>
     request<{ id: string; gross: { amount: number; currency: string }; fee: { amount: number; currency: string } }>(

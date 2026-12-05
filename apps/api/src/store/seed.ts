@@ -24,7 +24,7 @@ const id = (prefix: string) => `01938a6e-0000-7000-80${prefix}-${String(++idCoun
 export function createDemoStore(now: number = Date.now()): MemoryStore {
   const store = new MemoryStore();
   const T = DEMO_TENANT_ID;
-  store.tenants.push({ id: T, slug: DEMO_SLUG, name: 'Salon Nord', tagline: 'Klip, farve og pleje på Nørrebro' });
+  store.tenants.push({ id: T, slug: DEMO_SLUG, name: 'Salon Nord', tagline: 'Klip, farve og pleje på Nørrebro', cvr: 'DEMO-0000', email: 'kontakt@salon-nord.example' });
   store.locations.push({
     tenantId: T, id: LOC, name: 'Salon Nord', address: 'Jægersborggade 12, 2200 København N', timeZone: TZ, slotStepMinutes: 15,
     openingHours: { 1: [540, 1080], 2: [540, 1080], 3: [540, 1080], 4: [540, 1140], 5: [540, 1080], 6: [540, 900] },

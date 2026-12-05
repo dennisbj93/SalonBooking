@@ -1,5 +1,5 @@
 import {
-  ACCOUNTS, balances, money, PAYMENT_METHODS, postCreditNote, postPrepayment, postPrepaymentRefund, postSale, postSettlement, sum as sumMoney,
+  ACCOUNTS, balances, money, vatFromGross, PAYMENT_METHODS, postCreditNote, postPrepayment, postPrepaymentRefund, postSale, postSettlement, sum as sumMoney,
   type AccountCode, type JournalDraft, type Money, type PaymentMethod,
 } from '@lightbook/domain';
 import { uuidv7 } from '../../lib/ids';
@@ -448,5 +448,68 @@ export function toSaleDto(ctx: PayCtx, s: Sale) {
     lines: s.lines.map((l) => ({ name: l.name, gross: l.gross })),
     payments: ctx.store.payments.filter((p) => p.tenantId === ctx.tenantId && p.saleId === s.id)
       .map((p) => ({ method: p.method, kind: p.kind, amount: p.amount, at: new Date(p.at).toISOString() })),
+  };
+}
+
+// ---------- Fakturaer (invoices and credit notes) ----------
+
+function vatOf(lines: readonly SaleLine[]) {
+  const byRate = new Map<number, number>();
+  for (const l of lines) byRate.set(l.vatRateBp, (byRate.get(l.vatRateBp) ?? 0) + l.gross.amount);
+  return [...byRate].map(([rateBp, gross]) => {
+    const vat = vatFromGross(money(gross), rateBp).amount;
+    return { rateBp, net: money(gross - vat), vat: money(vat) };
+  });
+}
+
+function invoiceRow(ctx: PayCtx, s: Sale) {
+  const booking = s.bookingId ? ctx.store.booking(ctx.tenantId, s.bookingId) : null;
+  const staff = booking ? ctx.store.staffOf(ctx.tenantId).find((x) => x.id === booking.staffId)?.displayName ?? null : null;
+  const credited = s.kind === 'sale' ? creditedLines(ctx, s) : [];
+  const methods = [...new Set(mineOf(ctx, ctx.store.payments).filter((p) => p.saleId === s.id).map((p) => p.method))];
+  return {
+    id: s.id, number: s.number, kind: s.kind, at: new Date(s.at).toISOString(),
+    customer: s.customerId ? ctx.store.customer(ctx.tenantId, s.customerId)?.name ?? null : null,
+    staff, total: s.total, vat: money(vatOf(s.lines).reduce((a, r) => a + r.vat.amount, 0)), methods,
+    status: s.kind === 'credit_note' ? 'credit_note' as const
+      : credited.length === 0 ? 'paid' as const : credited.length === s.lines.length ? 'credited' as const : 'partly_credited' as const,
+    creditOfNumber: s.creditOf ? ctx.store.sales.find((x) => x.id === s.creditOf)?.number ?? null : null,
+  };
+}
+
+export function listInvoices(ctx: PayCtx, q: { from: number; to: number; text?: string | undefined; kind: 'all' | 'sale' | 'credit_note' }) {
+  const needle = q.text?.trim().toLowerCase();
+  return mineOf(ctx, ctx.store.sales)
+    .filter((s) => s.at >= q.from && s.at < q.to && (q.kind === 'all' || s.kind === q.kind))
+    .map((s) => invoiceRow(ctx, s))
+    .filter((r) => !needle || String(r.number) === needle.replace('#', '') || (r.customer ?? '').toLowerCase().includes(needle))
+    .sort((a, b) => b.number - a.number);
+}
+
+export function invoice(ctx: PayCtx, id: string) {
+  const s = mineOf(ctx, ctx.store.sales).find((x) => x.id === id);
+  if (!s) return null;
+  const tenant = ctx.store.tenant(ctx.tenantId)!;
+  const location = ctx.store.locationsOf(ctx.tenantId)[0];
+  const credited = s.kind === 'sale' ? creditedLines(ctx, s) : [];
+  const customer = s.customerId ? ctx.store.customer(ctx.tenantId, s.customerId) : null;
+  return {
+    ...invoiceRow(ctx, s),
+    seller: { name: tenant.name, address: location?.address ?? '', cvr: tenant.cvr, email: tenant.email },
+    customerPhone: customer?.phone ?? null,
+    bookingId: s.bookingId,
+    lines: s.lines.map((l, i) => {
+      const vat = vatFromGross(l.gross, l.vatRateBp).amount;
+      return { position: i, name: l.name, gross: l.gross, net: money(l.gross.amount - vat), vat: money(vat), vatRateBp: l.vatRateBp, credited: credited.includes(i) };
+    }),
+    vatByRate: vatOf(s.lines),
+    tip: s.tip, appliedPrepayment: s.appliedPrepayment, change: s.change,
+    payments: mineOf(ctx, ctx.store.payments).filter((p) => p.saleId === s.id).map((p) => ({
+      method: p.method, methodName: PAYMENT_METHODS[p.method].name, kind: p.kind, amount: p.amount,
+      at: new Date(p.at).toISOString(), reference: p.providerRef,
+    })),
+    creditNotes: mineOf(ctx, ctx.store.sales).filter((x) => x.creditOf === s.id)
+      .map((x) => ({ id: x.id, number: x.number, total: x.total, at: new Date(x.at).toISOString() })),
+    creditOfId: s.creditOf,
   };
 }

@@ -290,6 +290,33 @@ describe('kasse and bookkeeping', () => {
     expect(report.journal.flatMap((e: any) => e.lines).reduce((a: number, l: any) => a + l.debit.amount - l.credit.amount, 0)).toBe(0);
   });
 
+  it('lists invoices and credit notes, finds them by number or customer, and shows VAT and payments', async () => {
+    const { bookingId, price } = await bookOnlineWithDeposit();
+    const terminalId = ((await (await app.request('/api/v1/terminals')).json()) as any).terminals[0].id;
+    const { attempt } = (await (await app.request(`/api/v1/bookings/${bookingId}/checkout`,
+      json({ payments: [{ method: 'terminal_card', amount: price - 30_000 }], terminalId }))).json()) as any;
+    await app.request(`/api/v1/terminal-attempts/${attempt.id}/test-event`, json({ outcome: 'authorised' }));
+    const sale = (await dayReport()).sales.find((s: any) => s.bookingId === bookingId && s.kind === 'sale');
+    const credit = (await (await app.request(`/api/v1/sales/${sale.id}/credit`, json({ lines: [0] }))).json()) as any;
+
+    const today = todayIn(TZ);
+    const list = async (qs: string) => ((await (await app.request(`/api/v1/invoices?from=${today}&to=${today}${qs}`)).json()) as any).invoices;
+    const all = await list('');
+    expect(all.find((r: any) => r.id === sale.id).status).toBe('credited');
+    expect(all.findIndex((r: any) => r.id === credit.id)).toBeLessThan(all.findIndex((r: any) => r.id === sale.id));
+    expect((await list(`&q=${sale.number}`)).map((r: any) => r.id)).toEqual([sale.id]);
+    expect((await list(`&q=${encodeURIComponent(sale.customer.slice(0, 4).toLowerCase())}`)).some((r: any) => r.id === sale.id)).toBe(true);
+    expect((await list('&kind=credit_note')).every((r: any) => r.kind === 'credit_note')).toBe(true);
+
+    const inv = (await (await app.request(`/api/v1/invoices/${sale.id}`)).json()) as any;
+    expect(inv.seller.cvr).toBeTruthy();
+    expect(inv.lines[0].net.amount + inv.lines[0].vat.amount).toBe(inv.lines[0].gross.amount);
+    expect(inv.vatByRate).toEqual([{ rateBp: 2500, net: { amount: price * 0.8, currency: 'DKK' }, vat: { amount: price * 0.2, currency: 'DKK' } }]);
+    expect(inv.payments.map((p: any) => p.method).sort()).toEqual(['online_card', 'terminal_card']);
+    expect(inv.creditNotes.map((c: any) => c.id)).toEqual([credit.id]);
+    expect((await app.request('/api/v1/invoices/00000000-0000-7000-8000-000000000000')).status).toBe(404);
+  });
+
   it('keeps a deposit as a no-show fee, or refunds it when the salon cancels', async () => {
     const first = await bookOnlineWithDeposit();
     const fee = (await (await app.request(`/api/v1/bookings/${first.bookingId}/no-show`, json({ keepDeposit: true }))).json()) as any;

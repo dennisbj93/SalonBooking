@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator';
-import { CheckoutRequest, CreditRequest, isoDate, NoShowRequest, SettleRequest, TerminalEventRequest } from '@lightbook/contracts';
+import { CheckoutRequest, CreditRequest, InvoiceQuery, isoDate, NoShowRequest, SettleRequest, TerminalEventRequest } from '@lightbook/contracts';
 import { addDays, money, startOfLocalDay } from '@lightbook/domain';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -93,4 +93,19 @@ paymentRoutes.post('/bookings/:id/no-show', tenantScope, zValidator('json', NoSh
   const res = pay.markNoShow(ctx, booking, c.req.valid('json'));
   if (!res.ok) return c.json(...fail(res));
   return c.json({ fee: res.value ? pay.toSaleDto(ctx, res.value) : null });
+});
+
+paymentRoutes.get('/invoices', zValidator('query', InvoiceQuery), (c) => {
+  const ctx = ctxOf(c);
+  const q = c.req.valid('query');
+  const tz = primaryLocation(ctx).timeZone;
+  return c.json({
+    invoices: pay.listInvoices(ctx, { from: startOfLocalDay(q.from, tz), to: startOfLocalDay(addDays(q.to, 1), tz), text: q.q, kind: q.kind }),
+  });
+});
+
+paymentRoutes.get('/invoices/:id', (c) => {
+  const inv = pay.invoice(ctxOf(c), c.req.param('id'));
+  if (!inv) return c.json({ error: 'invoice_not_found' }, 404);
+  return c.json(inv);
 });

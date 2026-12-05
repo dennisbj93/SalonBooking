@@ -36,3 +36,14 @@ export function fmtShortDate(date: string): string {
   return new Intl.DateTimeFormat('da-DK', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
     .format(new Date(`${date}T12:00:00Z`));
 }
+
+/** "5. dec. 2026 kl. 14.32" – for documents such as invoices. */
+export function fmtDateTime(iso: string | number, timeZone: string): string {
+  return new Intl.DateTimeFormat('da-DK', { timeZone, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+    .format(new Date(iso));
+}
+
+/** "5. dec." in the given zone. */
+export function fmtDay(iso: string | number, timeZone: string): string {
+  return new Intl.DateTimeFormat('da-DK', { timeZone, day: 'numeric', month: 'short' }).format(new Date(iso));
+}

@@ -2,32 +2,46 @@ import { t, type MessageKey } from '@lightbook/i18n';
 import { useEffect, useState } from 'react';
 import { CalendarPage } from './calendar/CalendarPage';
 import { Icon, type IconName } from './Icon';
+import { InvoicesPage } from './invoices/InvoicesPage';
 import { PosPage } from './pos/PosPage';
 import { TerminalSimulator } from './pos/TerminalSimulator';
 
-type Page = 'calendar' | 'kasse';
+type Page = 'calendar' | 'kasse' | 'fakturaer';
 const NAV: Array<{ key: MessageKey; icon: IconName; page?: Page }> = [
   { key: 'nav.calendar', icon: 'calendar', page: 'calendar' },
   { key: 'nav.customers', icon: 'users' },
   { key: 'nav.pos', icon: 'register', page: 'kasse' },
+  { key: 'nav.invoices', icon: 'invoice', page: 'fakturaer' },
   { key: 'nav.services', icon: 'scissors' },
   { key: 'nav.staff', icon: 'staff' },
   { key: 'nav.reports', icon: 'chart' },
 ];
 
-const pageFromHash = (): Page => (window.location.hash === '#kasse' ? 'kasse' : 'calendar');
+/** Routes: #kasse, #fakturaer and #fakturaer/<id>; everything else is the calendar. */
+function route(): { page: Page; invoiceId: string | null } {
+  const [head, id] = window.location.hash.slice(1).split('/');
+  if (head === 'kasse') return { page: 'kasse', invoiceId: null };
+  if (head === 'fakturaer') return { page: 'fakturaer', invoiceId: id || null };
+  return { page: 'calendar', invoiceId: null };
+}
 
 export function App() {
-  const [page, setPage] = useState<Page>(pageFromHash);
+  const [{ page, invoiceId }, setRoute] = useState(route);
+  const go = (hash: string) => {
+    window.history.pushState(null, '', hash || window.location.pathname + window.location.search);
+    setRoute(route());
+    document.querySelector('.main')?.scrollTo(0, 0);
+  };
   useEffect(() => {
-    const onHash = () => setPage(pageFromHash());
+    const onHash = () => setRoute(route());
     window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
+    window.addEventListener('popstate', onHash);
+    return () => { window.removeEventListener('hashchange', onHash); window.removeEventListener('popstate', onHash); };
   }, []);
 
   return (
     <div className="shell">
-      <aside className="sidebar">
+      <aside className="sidebar no-print">
         <div className="brand">
           <span className="brand__mark">S</span>
           <span className="brand__name">Salon Nord</span>
@@ -36,8 +50,8 @@ export function App() {
           {NAV.map((item) => (
             <a
               key={item.key}
-              href={item.page ? `#${item.page === 'kasse' ? 'kasse' : ''}` : undefined}
-              onClick={item.page ? () => setPage(item.page!) : undefined}
+              href={item.page ? `#${item.page === 'calendar' ? '' : item.page}` : undefined}
+              onClick={item.page ? (e) => { e.preventDefault(); go(item.page === 'calendar' ? '' : `#${item.page}`); } : undefined}
               className={`nav__item${item.page === page ? ' is-active' : ''}`}
               aria-current={item.page === page ? 'page' : undefined}
               aria-disabled={!item.page}
@@ -67,7 +81,9 @@ export function App() {
         </div>
       </aside>
       <main className="main">
-        {page === 'calendar' ? <CalendarPage /> : <PosPage />}
+        {page === 'calendar' && <CalendarPage />}
+        {page === 'kasse' && <PosPage onOpenInvoice={(id) => go(`#fakturaer/${id}`)} />}
+        {page === 'fakturaer' && <InvoicesPage openId={invoiceId} onOpen={(id) => go(id ? `#fakturaer/${id}` : '#fakturaer')} />}
       </main>
       <TerminalSimulator />
     </div>

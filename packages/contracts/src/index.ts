@@ -267,3 +267,28 @@ export const CreditRequest = z.object({
 });
 export type CreditRequest = z.infer<typeof CreditRequest>;
 export const NoShowRequest = z.object({ keepDeposit: z.boolean() });
+
+export const InvoiceQuery = z.object({
+  from: isoDate, to: isoDate,
+  q: z.string().max(100).optional(),
+  kind: z.enum(['all', 'sale', 'credit_note']).default('all'),
+});
+
+export interface InvoiceRowDto {
+  id: string; number: number; kind: 'sale' | 'credit_note'; at: string; customer: string | null; staff: string | null;
+  total: MoneyDto; vat: MoneyDto; methods: PaymentMethodId[];
+  status: 'paid' | 'credited' | 'partly_credited' | 'credit_note';
+  creditOfNumber: number | null;
+}
+
+export interface InvoiceDto extends InvoiceRowDto {
+  seller: { name: string; address: string; cvr: string | null; email: string | null };
+  customerPhone: string | null;
+  bookingId: string | null;
+  lines: Array<{ position: number; name: string; gross: MoneyDto; net: MoneyDto; vat: MoneyDto; vatRateBp: number; credited: boolean }>;
+  vatByRate: Array<{ rateBp: number; net: MoneyDto; vat: MoneyDto }>;
+  tip: MoneyDto; appliedPrepayment: MoneyDto; change: MoneyDto;
+  payments: Array<{ method: PaymentMethodId; methodName: string; kind: 'payment' | 'refund'; amount: MoneyDto; at: string; reference: string | null }>;
+  creditNotes: Array<{ id: string; number: number; total: MoneyDto; at: string }>;
+  creditOfId: string | null;
+}
