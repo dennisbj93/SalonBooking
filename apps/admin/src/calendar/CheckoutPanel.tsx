@@ -2,11 +2,13 @@ import type { BookingDto, CalendarDayDto, PaymentMethodId, SaleDto, TerminalAtte
 import { formatMoney, money, PAYMENT_METHODS } from '@lightbook/domain';
 import { t, type MessageKey } from '@lightbook/i18n';
 import { useEffect, useMemo, useState } from 'react';
+import { Icon } from '../Icon';
 import { ApiRequestError, api, notifyChanged } from '../lib/api';
 
 const kr = (amount: number) => formatMoney(money(amount));
 const METHODS: PaymentMethodId[] = ['terminal_card', 'mobilepay', 'cash', 'external_card', 'bank_transfer'];
 const TIPS = [0, 2000, 5000, 10000];
+const LAST_TERMINAL_KEY = 'lightbook.lastTerminal';
 const isTerminal = (m: PaymentMethodId) => PAYMENT_METHODS[m].channel === 'terminal';
 
 interface Row { method: PaymentMethodId; amount: number }
@@ -27,12 +29,17 @@ export function CheckoutPanel({ booking, data, onBack, onPaid }: {
   const [rows, setRows] = useState<Row[]>([{ method: 'terminal_card', amount: booking.price.amount - deposit }]);
   const [terminals, setTerminals] = useState<TerminalDto[]>([]);
   const [terminalId, setTerminalId] = useState<string>('');
+  const [picking, setPicking] = useState(false);
   const [phase, setPhase] = useState<Phase>({ kind: 'form' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    void api.terminals().then((r) => { setTerminals(r.terminals); setTerminalId((id) => id || r.terminals[0]?.id || ''); });
+    void api.terminals().then((r) => {
+      setTerminals(r.terminals);
+      const last = localStorage.getItem(LAST_TERMINAL_KEY);
+      setTerminalId((id) => id || r.terminals.find((x) => x.id === last)?.id || r.terminals[0]?.id || '');
+    });
   }, []);
 
   // With one row, the amount follows what is due (also when the tip changes).
@@ -45,7 +52,7 @@ export function CheckoutPanel({ booking, data, onBack, onPaid }: {
   const change = Math.max(0, offered - due);
   const missing = Math.max(0, due - offered);
   const terminalRow = rows.find((r) => isTerminal(r.method));
-  const valid = missing === 0 && change <= cash && rows.filter((r) => isTerminal(r.method)).length <= 1 && (!terminalRow || terminalId);
+  const valid = missing === 0 && change <= cash && rows.filter((r) => isTerminal(r.method)).length <= 1 && (!terminalRow || terminals.length > 0);
 
   // Poll the attempt while the customer is at the terminal (production: realtime via the LocationCalendar DO).
   useEffect(() => {
@@ -66,12 +73,23 @@ export function CheckoutPanel({ booking, data, onBack, onPaid }: {
     return () => clearInterval(id);
   }, [phase, onPaid]);
 
-  async function submit() {
+  /** With more than one terminal the staff picks one in a popup; with one it goes straight there. */
+  function onPrimary() {
+    if (terminalRow && terminals.length > 1) setPicking(true);
+    else void submit(terminalRow ? terminals[0]?.id ?? terminalId : undefined);
+  }
+
+  async function submit(viaTerminal?: string) {
+    setPicking(false);
     setBusy(true);
     setError(null);
+    if (viaTerminal) {
+      setTerminalId(viaTerminal);
+      localStorage.setItem(LAST_TERMINAL_KEY, viaTerminal);
+    }
     try {
       const res = await api.checkout(booking.id, {
-        payments: rows.filter((r) => r.amount > 0), tip, ...(terminalRow ? { terminalId } : {}),
+        payments: rows.filter((r) => r.amount > 0), tip, ...(terminalRow && viaTerminal ? { terminalId: viaTerminal } : {}),
       });
       if (res.kind === 'completed') {
         setPhase({ kind: 'done', saleNumber: (res.sale as SaleDto).number });
@@ -170,15 +188,6 @@ export function CheckoutPanel({ booking, data, onBack, onPaid }: {
         </button>
       )}
 
-      {terminalRow && terminals.length > 0 && (
-        <label className="field">
-          <span className="field__label">{t('checkout.terminal')}</span>
-          <select className="input" value={terminalId} onChange={(e) => setTerminalId(e.target.value)}>
-            {terminals.map((x) => <option key={x.id} value={x.id}>{x.name}{x.current ? ' (optaget)' : ''}</option>)}
-          </select>
-        </label>
-      )}
-
       {missing > 0 && <div className="warn">{t('checkout.missing', { amount: kr(missing) })}</div>}
       {change > 0 && <div className="info">{t('checkout.change')}: <b>{kr(change)}</b></div>}
       {phase.kind === 'failed' && <div className="warn">{phase.text}</div>}
@@ -186,10 +195,30 @@ export function CheckoutPanel({ booking, data, onBack, onPaid }: {
 
       <div className="checkout__actions">
         <button className="btn btn--ghost" onClick={onBack}>{t('checkout.back')}</button>
-        <button className="btn btn--primary" disabled={!valid || busy} onClick={submit}>
+        <button className="btn btn--primary" disabled={!valid || busy} onClick={onPrimary}>
           {terminalRow ? t('checkout.sendToTerminal', { amount: kr(terminalRow.amount) }) : t('checkout.register')}
         </button>
       </div>
+      {picking && terminalRow && (
+        <div className="sheet-backdrop" role="presentation" onClick={() => setPicking(false)}>
+          <div className="sheet" role="dialog" aria-modal="true" aria-label={t('checkout.pickTerminal')} onClick={(e) => e.stopPropagation()}>
+            <h3 className="sheet__title">{t('checkout.pickTerminal')}</h3>
+            <p className="muted small">{t('checkout.pickTerminalHint', { amount: kr(terminalRow.amount) })}</p>
+            <div className="sheet__options">
+              {terminals.map((x) => (
+                <button key={x.id} className={`terminal-option${x.id === terminalId ? ' is-last' : ''}`} disabled={!!x.current} onClick={() => void submit(x.id)}>
+                  <Icon name="register" size={22} />
+                  <span>
+                    <b>{x.name}</b>
+                    <small>{x.current ? t('checkout.terminalBusy') : x.id === terminalId ? t('checkout.terminalLast') : t('terminal.idle')}</small>
+                  </span>
+                </button>
+              ))}
+            </div>
+            <button className="btn btn--ghost sheet__cancel" onClick={() => setPicking(false)}>{t('checkout.back')}</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
