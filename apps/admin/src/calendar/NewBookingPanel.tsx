@@ -24,7 +24,8 @@ export function NewBookingPanel({ draft, data, onClose, onCreated }: Props) {
   const tz = data.location.timeZone;
   const [staffId, setStaffId] = useState(draft.staffId ?? data.staff[0]!.id);
   const staffServices = data.services.filter((s) => data.staff.find((x) => x.id === staffId)?.serviceIds.includes(s.id));
-  const [serviceId, setServiceId] = useState(staffServices[0]?.id ?? '');
+  const [serviceIds, setServiceIds] = useState<string[]>(staffServices[0] ? [staffServices[0].id] : []);
+  const idsKey = serviceIds.join(',');
   const [slots, setSlots] = useState<SlotDto[] | null>(null);
   const [start, setStart] = useState<string | null>(
     draft.minutes !== null ? new Date(localToEpoch(draft.date, draft.minutes, tz)).toISOString() : null,
@@ -35,42 +36,48 @@ export function NewBookingPanel({ draft, data, onClose, onCreated }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const service = data.services.find((s) => s.id === serviceId);
+  // Performed in combo order (colour before cut), like the API.
+  const chosen = serviceIds
+    .map((id, i) => ({ s: data.services.find((x) => x.id === id), i }))
+    .filter((x): x is { s: (typeof data.services)[number]; i: number } => x.s !== undefined)
+    .sort((a, b) => a.s.comboPosition - b.s.comboPosition || a.i - b.i)
+    .map((x) => x.s);
 
   useEffect(() => {
-    if (!staffServices.some((s) => s.id === serviceId)) setServiceId(staffServices[0]?.id ?? '');
+    const allowed = serviceIds.filter((id) => staffServices.some((s) => s.id === id));
+    setServiceIds(allowed.length ? allowed : staffServices[0] ? [staffServices[0].id] : []);
   }, [staffId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!serviceId) return;
+    if (!serviceIds.length) return;
     setSlots(null);
-    api.availability(serviceId, draft.date, staffId).then((r) => setSlots(r.slots)).catch(() => setSlots([]));
-  }, [serviceId, staffId, draft.date]);
+    api.availability(serviceIds, draft.date, staffId).then((r) => setSlots(r.slots)).catch(() => setSlots([]));
+  }, [idsKey, staffId, draft.date]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!start && slots?.length) setStart(slots[0]!.start);
   }, [slots, start]);
 
   const preview = useMemo(() => {
-    if (!service || !start) return [];
+    if (!chosen.length || !start) return [];
     let cursor = Date.parse(start);
-    return service.segments.map((s) => {
+    return chosen.flatMap((c) => c.segments).map((s) => {
       const from = cursor;
       cursor += s.minutes * 60_000;
       return { ...s, from };
     });
-  }, [service, start]);
+  }, [idsKey, start]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const startAvailable = !start || !slots || slots.some((s) => s.start === new Date(start).toISOString());
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!start || !service) return;
+    if (!start || !chosen.length) return;
     setBusy(true);
     setError(null);
     try {
       const b = await api.createBooking({
-        serviceId, staffId, start: new Date(start).toISOString(),
+        serviceIds, staffId, start: new Date(start).toISOString(),
         customer: { name, ...(phone ? { phone } : {}) },
         ...(note ? { note } : {}),
       });
@@ -103,14 +110,40 @@ export function NewBookingPanel({ draft, data, onClose, onCreated }: Props) {
             {data.staff.map((s) => <option key={s.id} value={s.id}>{s.displayName}</option>)}
           </select>
         </label>
-        <label className="field">
+        <div className="field">
           <span>{t('booking.service')}</span>
-          <select className="input" value={serviceId} onChange={(e) => setServiceId(e.target.value)}>
-            {staffServices.map((s) => (
-              <option key={s.id} value={s.id}>{s.name} · {s.durationMinutes} {t('online.minutesShort')} · {formatMoney(s.price as Money)}</option>
+          <div className="svc-list">
+            {serviceIds.map((id, i) => (
+              <div key={i} className="svc-row">
+                <select
+                  className="input"
+                  value={id}
+                  onChange={(e) => setServiceIds((ids) => ids.map((x, j) => (j === i ? e.target.value : x)))}
+                >
+                  {staffServices
+                    .filter((s) => s.id === id || !serviceIds.includes(s.id))
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>{s.name} · {s.durationMinutes} {t('online.minutesShort')} · {formatMoney(s.price as Money)}</option>
+                    ))}
+                </select>
+                {serviceIds.length > 1 && (
+                  <button type="button" className="btn btn--ghost" onClick={() => setServiceIds((ids) => ids.filter((_, j) => j !== i))}>
+                    {t('booking.removeService')}
+                  </button>
+                )}
+              </div>
             ))}
-          </select>
-        </label>
+            {serviceIds.length < 5 && staffServices.some((s) => !serviceIds.includes(s.id)) && (
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => setServiceIds((ids) => [...ids, staffServices.find((s) => !ids.includes(s.id))!.id])}
+              >
+                + {t('booking.addService')}
+              </button>
+            )}
+          </div>
+        </div>
         <label className="field">
           <span>{t('booking.time')}</span>
           <select className="input" value={start ? new Date(start).toISOString() : ''} onChange={(e) => setStart(e.target.value)}>

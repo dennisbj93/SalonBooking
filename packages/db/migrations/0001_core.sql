@@ -101,6 +101,10 @@ create table services (
   vat_rate_bp     int    not null default 2500,               -- basis points, 25 % = 2500
   online_bookable boolean not null default true,
   color           text not null default '#c9b8a6',
+  combo_position  int  not null default 100,          -- order when combined in one booking (colour before cut)
+  prepayment_mode text not null default 'none' check (prepayment_mode in ('none', 'deposit', 'full')),
+  deposit_amount  bigint check (deposit_amount >= 0),  -- fixed deposit in øre, or
+  deposit_percent_bp int check (deposit_percent_bp between 0 and 10000),
   archived_at     timestamptz,
   version         int not null default 1,
   primary key (tenant_id, id),
@@ -157,13 +161,13 @@ create table bookings (
   id            uuid not null,
   location_id   uuid not null,
   customer_id   uuid not null,
-  service_id    uuid not null,
   staff_id      uuid not null,
   channel       text not null check (channel in ('internal', 'online')),
   status        text not null check (status in ('held', 'booked', 'arrived', 'completed', 'cancelled', 'no_show')),
   during        tstzrange not null,
-  price_amount  bigint not null,
+  price_amount  bigint not null,                 -- sum of booking_items
   currency      char(3) not null default 'DKK',
+  prepayment_required_amount bigint not null default 0, -- online rule at booking time; paid amount comes from payments
   note          text,
   hold_expires_at timestamptz,
   version       int not null default 1,
@@ -171,8 +175,20 @@ create table bookings (
   primary key (tenant_id, id),
   foreign key (tenant_id, location_id) references locations(tenant_id, id),
   foreign key (tenant_id, customer_id) references customers(tenant_id, id),
-  foreign key (tenant_id, service_id) references services(tenant_id, id),
   foreign key (tenant_id, staff_id) references staff(tenant_id, id)
+);
+
+-- One booking can hold several services (e.g. colour + cut), in the order performed.
+create table booking_items (
+  tenant_id     uuid not null,
+  booking_id    uuid not null,
+  position      int  not null,
+  service_id    uuid not null,
+  price_amount  bigint not null,
+  prepayment_amount bigint not null default 0,
+  primary key (tenant_id, booking_id, position),
+  foreign key (tenant_id, booking_id) references bookings(tenant_id, id),
+  foreign key (tenant_id, service_id) references services(tenant_id, id)
 );
 create index bookings_day on bookings using gist (tenant_id, location_id, during);
 
@@ -185,6 +201,7 @@ create table booking_segments (
   location_id  uuid not null,
   position     int  not null,
   label        text not null,
+  service_id   uuid,          -- which service of the booking the segment belongs to
   staff_id     uuid,          -- set when the segment occupies the staff member
   resource_id  uuid,          -- set when the segment occupies a resource
   during       tstzrange not null,

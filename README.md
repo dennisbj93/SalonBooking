@@ -16,16 +16,21 @@ Et klikbart udkast af salon-kernen ovenpå arkitekturplanen:
 | Database | Postgres-skema med `tenant_id`, Row Level Security på alle tenant-tabeller, exclusion constraints mod dobbeltbooking, `withTenant()` | `packages/db` |
 | API | Hono på Workers: kalender, ledige tider, opret/flyt/aflys booking, offentlig booking med 7-minutters hold, Idempotency-Key, outbox og audit log | `apps/api` |
 | Admin | Dagskalender pr. medarbejder, trækketid vist som smal skraveret stribe så andre kunder kan ligge ved siden af, træk-og-slip med optimistisk UI og forklaring ved afvisning, ny booking, bookingdetaljer | `apps/admin` |
-| Onlinebooking | Mobile-first flow i 4 trin: behandling → frisør (eller "første ledige") → tid → oplysninger med samtykker → bekræftelse | `apps/sites` |
+| Onlinebooking | Mobile-first flow i 4 trin: behandlinger → frisør (eller "første ledige") → tid → oplysninger med samtykker → bekræftelse | `apps/sites` |
+| Kombinationer | Kunden kan vælge op til 5 behandlinger i én booking (fx farve + klip + kur). De udføres i fast rækkefølge (farve før klip), kun frisører der kan alle behandlinger vises, og kalenderen viser hver del i sin farve | `packages/domain`, alle apps |
+| Forudbetaling | Regel pr. behandling: ingen, depositum (beløb eller procent) eller fuld forudbetaling. Gælder kun onlinebooking; kalenderen viser betalingsstatus. Udkastet bruger en testbetaling i stedet for en rigtig betalingsudbyder | `packages/domain/src/booking/prepayment.ts`, `apps/api` |
 
 ![Kalender](docs/udkast/admin-kalender.png)
 ![Onlinebooking](docs/udkast/onlinebooking.png)
+![Flere behandlinger](docs/udkast/onlinebooking-flere-behandlinger.png)
+![Forudbetaling](docs/udkast/onlinebooking-forudbetaling.png)
+![Kombination i kalenderen](docs/udkast/kombination-kalender.png)
 
 ### Det antager udkastet (ikke endeligt besluttet – se `docs/aabne-spoergsmaal.md`)
 
 - **Postgres via Hyperdrive + RLS** i stedet for D1 pr. salon (spørgsmål 1). Skemaet og RLS-testene er skrevet til Postgres.
-- **MVP-afgrænsningen** (spørgsmål 4): kalender og booking først. Kasse, betaling og bogføring er ikke med i udkastet.
-- Betalingsudbyder (Adyen/Nexi) er ikke relevant endnu, fordi udkastet ikke håndterer betaling.
+- **MVP-afgrænsningen** (spørgsmål 4): kalender og booking først. Kasse og bogføring er ikke med i udkastet.
+- **Forudbetaling** bruger en testbetaling (`apps/api/src/modules/payments/test-provider.ts`). Betalingsudbyder (Adyen/Nexi) vælges senere; et depositum skal bogføres som forudbetaling (gæld), indtil behandlingen er udført.
 
 ### Det er bevidst forenklet (næste skridt)
 

@@ -2,10 +2,11 @@ import type {
   BookingDto, CalendarDayDto, ConflictReason, ServiceDto, SlotDto, StaffDto,
 } from '@lightbook/contracts';
 import {
-  activeMinutes, addDays, findSlots, isoWeekday, localToEpoch, MINUTE, place, startOfLocalDay, totalMinutes,
+  activeMinutes, addDays, combineServices, findSlots, money, prepaymentFor, prepaymentForBooking, sum as sumMoney, isoWeekday, localToEpoch, MINUTE, place, startOfLocalDay, totalMinutes,
   type Interval, type ResourceState, type ServiceDef, type StaffState,
 } from '@lightbook/domain';
 import { uuidv7 } from '../../lib/ids';
+import { chargeTestCard } from '../payments/test-provider';
 import { SlotTakenError, VersionConflictError, type MemoryStore } from '../../store/memory';
 import type { Booking, Location, Service, Staff } from '../../store/types';
 
@@ -33,6 +34,27 @@ export function primaryLocation(ctx: Ctx): Location {
 export function serviceDef(s: Service): ServiceDef {
   return { id: s.id, segments: s.segments };
 }
+
+/** Resolves and combines the requested services into one sequential plan. */
+function resolveServices(ctx: Ctx, serviceIds: readonly string[], channel: 'internal' | 'online') {
+  const all = ctx.store.servicesOf(ctx.tenantId);
+  const services: Service[] = [];
+  for (const id of serviceIds) {
+    const s = all.find((x) => x.id === id);
+    if (!s || (channel === 'online' && !s.onlineBookable)) return null;
+    services.push(s);
+  }
+  if (!services.length || new Set(serviceIds).size !== serviceIds.length) return null;
+  const def = combineServices(services.map((s) => ({ id: s.id, segments: s.segments, comboPosition: s.comboPosition })));
+  const ordered = [...new Set(def.segments.map((x) => x.serviceId!))];
+  return {
+    services, def, orderedIds: ordered,
+    price: sumMoney(services.map((s) => s.price)),
+    prepayment: prepaymentForBooking(services.map((s) => ({ price: s.price, rule: s.prepayment }))),
+  };
+}
+
+const canDoAll = (staff: Staff, serviceIds: readonly string[]) => serviceIds.every((id) => staff.serviceIds.includes(id));
 
 export function openingFor(location: Location, date: string): Interval | null {
   const h = location.openingHours[isoWeekday(date)];
@@ -75,7 +97,8 @@ export function toServiceDto(s: Service): ServiceDto {
   return {
     id: s.id, categoryId: s.categoryId, name: s.name, description: s.description, price: s.price,
     durationMinutes: totalMinutes(def), activeMinutes: activeMinutes(def), segments: s.segments,
-    onlineBookable: s.onlineBookable, color: s.color,
+    onlineBookable: s.onlineBookable, color: s.color, comboPosition: s.comboPosition,
+    prepayment: { mode: s.prepayment.mode, amount: prepaymentFor(s.price, s.prepayment) },
   };
 }
 
@@ -87,12 +110,17 @@ export function toStaffDto(s: Staff): StaffDto {
 export function toBookingDto(ctx: Ctx, b: Booking): BookingDto {
   const c = ctx.store.customer(ctx.tenantId, b.customerId);
   return {
-    id: b.id, status: b.status, channel: b.channel, serviceId: b.serviceId, staffId: b.staffId,
+    id: b.id, status: b.status, channel: b.channel, serviceIds: b.serviceIds, staffId: b.staffId,
     customer: { id: b.customerId, name: c?.name ?? '–', phone: c?.phone ?? null },
     start: iso(b.start), end: iso(b.end), price: b.price, note: b.note, version: b.version,
+    payment: {
+      required: b.prepaymentRequired,
+      paid: b.prepaymentPaid,
+      status: b.prepaymentRequired.amount === 0 ? 'not_required' : b.prepaymentPaid.amount >= b.prepaymentRequired.amount ? 'paid' : 'pending',
+    },
     segments: b.segments.map((s) => ({
       index: s.position, label: s.label, start: iso(s.start), end: iso(s.end),
-      blocksStaff: s.blocksStaff, staffId: s.staffId, resourceId: s.resourceId,
+      blocksStaff: s.blocksStaff, staffId: s.staffId, resourceId: s.resourceId, serviceId: s.serviceId,
     })),
   };
 }
@@ -121,17 +149,17 @@ export function calendarDay(ctx: Ctx, date: string): CalendarDayDto {
 
 export function availability(
   ctx: Ctx,
-  q: { serviceId: string; date: string; staffId?: string | undefined; channel: 'internal' | 'online' },
+  q: { serviceIds: readonly string[]; date: string; staffId?: string | undefined; channel: 'internal' | 'online' },
 ): Result<SlotDto[]> {
   const location = primaryLocation(ctx);
-  const service = ctx.store.servicesOf(ctx.tenantId).find((s) => s.id === q.serviceId);
-  if (!service || (q.channel === 'online' && !service.onlineBookable)) return { ok: false, status: 404, error: 'service_not_found' };
+  const combo = resolveServices(ctx, q.serviceIds, q.channel);
+  if (!combo) return { ok: false, status: 404, error: 'service_not_found' };
   const opening = openingFor(location, q.date);
   if (!opening) return { ok: true, value: [] };
   const { staff, resources } = dayState(ctx, location, q.date);
-  const qualified = ctx.store.staffOf(ctx.tenantId).filter((s) => s.serviceIds.includes(service.id));
+  const qualified = ctx.store.staffOf(ctx.tenantId).filter((s) => canDoAll(s, q.serviceIds));
   const slots = findSlots({
-    service: serviceDef(service),
+    service: combo.def,
     opening: [opening],
     staff: qualified.map((s) => staff.get(s.id)!).filter((s) => !q.staffId || s.id === q.staffId),
     resources,
@@ -146,9 +174,9 @@ function localDate(location: Location, ms: number): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: location.timeZone }).format(ms);
 }
 
-function suggestAfter(ctx: Ctx, serviceId: string, staffId: string, start: number, channel: 'internal' | 'online'): SlotDto | undefined {
+function suggestAfter(ctx: Ctx, serviceIds: readonly string[], staffId: string, start: number, channel: 'internal' | 'online'): SlotDto | undefined {
   const location = primaryLocation(ctx);
-  const res = availability(ctx, { serviceId, staffId, date: localDate(location, start), channel });
+  const res = availability(ctx, { serviceIds, staffId, date: localDate(location, start), channel });
   if (!res.ok) return undefined;
   // Nearest free time to the one requested (before or after).
   let best: SlotDto | undefined;
@@ -159,7 +187,7 @@ function suggestAfter(ctx: Ctx, serviceId: string, staffId: string, start: numbe
 }
 
 interface PlaceRequest {
-  serviceId: string;
+  serviceIds: readonly string[];
   staffId: string;
   start: number;
   channel: 'internal' | 'online';
@@ -168,23 +196,23 @@ interface PlaceRequest {
 
 function planBooking(ctx: Ctx, req: PlaceRequest) {
   const location = primaryLocation(ctx);
-  const service = ctx.store.servicesOf(ctx.tenantId).find((s) => s.id === req.serviceId);
+  const combo = resolveServices(ctx, req.serviceIds, req.channel);
   const staffRow = ctx.store.staffOf(ctx.tenantId).find((s) => s.id === req.staffId);
-  if (!service || !staffRow) return { ok: false as const, status: 404 as const, error: 'not_found' };
-  if (!staffRow.serviceIds.includes(service.id)) {
+  if (!combo || !staffRow) return { ok: false as const, status: 404 as const, error: 'not_found' };
+  if (!canDoAll(staffRow, req.serviceIds)) {
     return { ok: false as const, status: 409 as const, error: 'slot_unavailable', reason: 'not_qualified' as const };
   }
   const date = localDate(location, req.start);
   const { staff, resources } = dayState(ctx, location, date, req.excludeBookingId);
   if (req.channel === 'online') {
     const opening = openingFor(location, date);
-    const end = req.start + totalMinutes(serviceDef(service)) * MINUTE;
+    const end = req.start + totalMinutes(combo.def) * MINUTE;
     if (!opening || req.start < opening.start || end > opening.end) {
       return { ok: false as const, status: 409 as const, error: 'slot_unavailable', reason: 'outside_opening_hours' as const };
     }
   }
   const res = place({
-    service: serviceDef(service),
+    service: combo.def,
     start: req.start,
     staff: staff.get(staffRow.id)!,
     resources,
@@ -193,16 +221,16 @@ function planBooking(ctx: Ctx, req: PlaceRequest) {
   if (!res.ok) {
     return {
       ok: false as const, status: 409 as const, error: 'slot_unavailable', reason: res.reason,
-      suggestion: suggestAfter(ctx, service.id, staffRow.id, req.start, req.channel),
+      suggestion: suggestAfter(ctx, req.serviceIds, staffRow.id, req.start, req.channel),
     };
   }
-  return { ok: true as const, service, location, placement: res };
+  return { ok: true as const, combo, location, placement: res };
 }
 
 export function createBooking(
   ctx: Ctx,
   req: {
-    serviceId: string; staffId: string; start: number; channel: 'internal' | 'online';
+    serviceIds: readonly string[]; staffId: string; start: number; channel: 'internal' | 'online';
     customer?: { name: string; phone?: string | undefined; email?: string | undefined };
     note?: string | undefined; asHold?: boolean;
   },
@@ -214,13 +242,15 @@ export function createBooking(
     : null;
   const id = uuidv7(ctx.now);
   const booking: Booking = {
-    tenantId: ctx.tenantId, id, locationId: plan.location.id, customerId: customer?.id ?? '', serviceId: plan.service.id,
+    tenantId: ctx.tenantId, id, locationId: plan.location.id, customerId: customer?.id ?? '', serviceIds: plan.combo.orderedIds,
     staffId: req.staffId, channel: req.channel, status: req.asHold ? 'held' : 'booked',
-    start: plan.placement.start, end: plan.placement.end, price: plan.service.price, note: req.note ?? null,
+    start: plan.placement.start, end: plan.placement.end, price: plan.combo.price,
+    // Prepayment rules apply to online bookings; staff decide in the salon.
+    prepaymentRequired: req.channel === 'online' ? plan.combo.prepayment : money(0), prepaymentPaid: money(0), note: req.note ?? null,
     holdExpiresAt: req.asHold ? ctx.now + HOLD_MINUTES * MINUTE : null, version: 1,
     segments: plan.placement.segments.map((s) => ({
       id: uuidv7(ctx.now), position: s.index, label: s.label, start: s.start, end: s.end,
-      blocksStaff: s.blocksStaff, staffId: s.staffId, resourceId: s.resourceId,
+      blocksStaff: s.blocksStaff, staffId: s.staffId, resourceId: s.resourceId, serviceId: s.serviceId,
     })),
   };
   try {
@@ -240,14 +270,14 @@ export function moveBooking(ctx: Ctx, id: string, req: { staffId: string; start:
   const current = ctx.store.booking(ctx.tenantId, id);
   if (!current) return { ok: false, status: 404, error: 'not_found' };
   if (current.version !== req.version) return { ok: false, status: 409, error: 'conflict', reason: 'version_conflict' };
-  const plan = planBooking(ctx, { serviceId: current.serviceId, staffId: req.staffId, start: req.start, channel: 'internal', excludeBookingId: id });
+  const plan = planBooking(ctx, { serviceIds: current.serviceIds, staffId: req.staffId, start: req.start, channel: 'internal', excludeBookingId: id });
   if (!plan.ok) return plan;
   const before = structuredClone(current);
   const next: Booking = {
     ...current, staffId: req.staffId, start: plan.placement.start, end: plan.placement.end, version: current.version + 1,
     segments: plan.placement.segments.map((s) => ({
       id: uuidv7(ctx.now), position: s.index, label: s.label, start: s.start, end: s.end,
-      blocksStaff: s.blocksStaff, staffId: s.staffId, resourceId: s.resourceId,
+      blocksStaff: s.blocksStaff, staffId: s.staffId, resourceId: s.resourceId, serviceId: s.serviceId,
     })),
   };
   try {
@@ -277,14 +307,27 @@ export function cancelBooking(ctx: Ctx, id: string): Result<Booking> {
 export function confirmHold(
   ctx: Ctx,
   holdId: string,
-  req: { customer: { name: string; phone: string; email?: string | undefined }; note?: string | undefined; marketingConsent: boolean },
+  req: {
+    customer: { name: string; phone: string; email?: string | undefined }; note?: string | undefined; marketingConsent: boolean;
+    payment?: { method: 'test_card' } | undefined;
+  },
 ): Result<Booking> {
   const hold = ctx.store.booking(ctx.tenantId, holdId);
   if (!hold || hold.status !== 'held') return { ok: false, status: 404, error: 'hold_not_found' };
   if ((hold.holdExpiresAt ?? 0) <= ctx.now) return { ok: false, status: 409, error: 'hold_expired' };
+  let paid = hold.prepaymentPaid;
+  if (hold.prepaymentRequired.amount > paid.amount) {
+    if (!req.payment) return { ok: false, status: 422, error: 'payment_required' };
+    const result = chargeTestCard(hold.prepaymentRequired, hold.id);
+    if (result.status !== 'authorised') return { ok: false, status: 422, error: 'payment_refused' };
+    paid = result.amount;
+    // A deposit is a liability (customer prepayment) until the service is delivered – see docs/07.
+    enqueue(ctx, 'accounting.prepayment_received', { bookingId: hold.id, amount: paid, reference: result.reference });
+  }
   const customer = ctx.store.findOrCreateCustomer(ctx.tenantId, { id: uuidv7(ctx.now), ...req.customer });
   const next: Booking = {
     ...hold, status: 'booked', customerId: customer.id, note: req.note ?? null, holdExpiresAt: null, version: hold.version + 1,
+    prepaymentPaid: paid,
   };
   ctx.store.commitBooking(next, ctx.now);
   enqueue(ctx, 'crm.consents_recorded', {

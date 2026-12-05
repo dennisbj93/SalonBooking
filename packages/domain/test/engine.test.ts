@@ -142,3 +142,28 @@ describe('findSlots()', () => {
     expect(slots[0]!.start).toBe(Date.parse('2026-10-25T08:00:00Z'));
   });
 });
+
+describe('combineServices()', () => {
+  it('orders colour before cut and keeps processing time free for the stylist', async () => {
+    const { combineServices } = await import('../src');
+    const cut = { id: 'cut', comboPosition: 20, segments: [{ label: 'Klip', minutes: 45, blocksStaff: true, resourceType: 'chair' }] };
+    const roots = {
+      id: 'roots',
+      comboPosition: 10,
+      segments: [
+        { label: 'Bundfarve', minutes: 25, blocksStaff: true, resourceType: 'chair' },
+        { label: 'Trækketid', minutes: 35, blocksStaff: false, resourceType: 'chair' },
+        { label: 'Udskylning', minutes: 15, blocksStaff: true, resourceType: 'wash' },
+      ],
+    };
+    const combo = combineServices([cut, roots]); // client picked the cut first
+    expect(combo.segments.map((s) => s.label)).toEqual(['Bundfarve', 'Trækketid', 'Udskylning', 'Klip']);
+    expect(combo.segments.map((s) => s.serviceId)).toEqual(['roots', 'roots', 'roots', 'cut']);
+    const res = place({ service: combo, start: at('10:00'), staff: anna(), resources });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.end).toBe(at('12:00'));
+      expect(res.segments[1]!.staffId).toBeNull();
+    }
+  });
+});

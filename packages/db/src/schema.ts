@@ -83,6 +83,10 @@ export const services = pgTable(
     vatRateBp: integer('vat_rate_bp').notNull().default(2500),
     onlineBookable: boolean('online_bookable').notNull().default(true),
     color: text('color').notNull(),
+    comboPosition: integer('combo_position').notNull().default(100),
+    prepaymentMode: text('prepayment_mode').$type<'none' | 'deposit' | 'full'>().notNull().default('none'),
+    depositAmount: bigint('deposit_amount', { mode: 'number' }),
+    depositPercentBp: integer('deposit_percent_bp'),
     version: integer('version').notNull().default(1),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
@@ -121,17 +125,30 @@ export const bookings = pgTable(
     id: uuid('id').notNull(),
     locationId: uuid('location_id').notNull(),
     customerId: uuid('customer_id').notNull(),
-    serviceId: uuid('service_id').notNull(),
     staffId: uuid('staff_id').notNull(),
     channel: text('channel').$type<'internal' | 'online'>().notNull(),
     status: text('status').notNull(),
     during: tstzrange('during').notNull(),
     priceAmount: bigint('price_amount', { mode: 'number' }).notNull(),
+    prepaymentRequiredAmount: bigint('prepayment_required_amount', { mode: 'number' }).notNull().default(0),
     note: text('note'),
     holdExpiresAt: timestamp('hold_expires_at', { withTimezone: true }),
     version: integer('version').notNull().default(1),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
+);
+
+export const bookingItems = pgTable(
+  'booking_items',
+  {
+    tenantId: tenantId(),
+    bookingId: uuid('booking_id').notNull(),
+    position: integer('position').notNull(),
+    serviceId: uuid('service_id').notNull(),
+    priceAmount: bigint('price_amount', { mode: 'number' }).notNull(),
+    prepaymentAmount: bigint('prepayment_amount', { mode: 'number' }).notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.bookingId, t.position] })],
 );
 
 export const bookingSegments = pgTable(
@@ -143,6 +160,7 @@ export const bookingSegments = pgTable(
     locationId: uuid('location_id').notNull(),
     position: integer('position').notNull(),
     label: text('label').notNull(),
+    serviceId: uuid('service_id'),
     staffId: uuid('staff_id'),
     resourceId: uuid('resource_id'),
     during: tstzrange('during').notNull(),

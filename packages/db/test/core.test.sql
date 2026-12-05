@@ -19,10 +19,12 @@ insert into resources (tenant_id, id, location_id, type, name) values (app.curre
 insert into service_categories (tenant_id, id, name) values (app.current_tenant(), '40000000-0000-0000-0000-000000000001', 'Klip');
 insert into services (tenant_id, id, category_id, name, price_amount) values (app.current_tenant(), '50000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', 'Herreklip', 39500);
 insert into customers (tenant_id, id, name) values (app.current_tenant(), '60000000-0000-0000-0000-000000000001', 'Kunde');
-insert into bookings (tenant_id, id, location_id, customer_id, service_id, staff_id, channel, status, during, price_amount)
+insert into bookings (tenant_id, id, location_id, customer_id, staff_id, channel, status, during, price_amount)
   values (app.current_tenant(), '70000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000001',
-          '50000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'internal', 'booked',
+          '20000000-0000-0000-0000-000000000001', 'internal', 'booked',
           '[2026-12-07 10:00+01, 2026-12-07 10:30+01)', 39500);
+insert into booking_items (tenant_id, booking_id, position, service_id, price_amount)
+  values (app.current_tenant(), '70000000-0000-0000-0000-000000000001', 0, '50000000-0000-0000-0000-000000000001', 39500);
 insert into booking_segments (tenant_id, id, booking_id, location_id, position, label, staff_id, resource_id, during, status)
   values (app.current_tenant(), '80000000-0000-0000-0000-000000000001', '70000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001',
           0, 'Herreklip', '20000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001',

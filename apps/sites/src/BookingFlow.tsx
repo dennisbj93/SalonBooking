@@ -12,6 +12,17 @@ const fmtTime = (iso: string, tz: string) =>
 const fmtDay = (date: string, opts: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat('da-DK', { ...opts, timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
 const dateOf = (iso: string, tz: string) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date(iso));
+/** Selected services in the order they will be performed (colour before cut). */
+function inComboOrder(all: ServiceDto[], ids: string[]): ServiceDto[] {
+  return ids
+    .map((id, i) => ({ s: all.find((x) => x.id === id)!, i }))
+    .filter((x) => x.s)
+    .sort((a, b) => a.s.comboPosition - b.s.comboPosition || a.i - b.i)
+    .map((x) => x.s);
+}
+const sumMoney = (xs: Money[]): Money => ({ amount: xs.reduce((a, m) => a + m.amount, 0), currency: 'DKK' });
+const MAX_SERVICES = 5;
+
 const localDate = (tz: string, offsetDays = 0) => {
   const d = new Date(new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date()) + 'T12:00:00Z');
   d.setUTCDate(d.getUTCDate() + offsetDays);
@@ -22,7 +33,7 @@ export function BookingFlow({ slug }: { slug: string }) {
   const api = useMemo(() => publicApi(slug), [slug]);
   const [salon, setSalon] = useState<PublicSalonDto | null>(null);
   const [step, setStep] = useState<Step>('service');
-  const [service, setService] = useState<ServiceDto | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [staffId, setStaffId] = useState<string | null>(null); // null = first available
   const [hold, setHold] = useState<PublicHoldDto | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -32,6 +43,12 @@ export function BookingFlow({ slug }: { slug: string }) {
 
   if (!salon) return <div className="page"><div className="loading" /></div>;
   const tz = salon.location.timeZone;
+  const chosen = inComboOrder(salon.services, selectedIds);
+  const totalPrice = sumMoney(chosen.map((s) => s.price as Money));
+  const totalMinutes = chosen.reduce((a, s) => a + s.durationMinutes, 0);
+  const totalPrepay = sumMoney(chosen.map((s) => s.prepayment.amount as Money));
+  const toggle = (id: string) =>
+    setSelectedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : ids.length < MAX_SERVICES ? [...ids, id] : ids));
   const staffName = (id: string) => salon.staff.find((s) => s.id === id)?.displayName ?? '';
 
   const back = () => {
@@ -68,26 +85,43 @@ export function BookingFlow({ slug }: { slug: string }) {
               <div key={cat.id} className="group">
                 <h3 className="group__title">{cat.name}</h3>
                 <ul className="list">
-                  {services.map((s) => (
-                    <li key={s.id}>
-                      <button className="row" onClick={() => { setService(s); setStep('staff'); }}>
-                        <span className="row__main">
-                          <span className="row__title">{s.name}</span>
-                          {s.description && <span className="row__desc">{s.description}</span>}
-                          <span className="row__meta">{t('online.duration', { minutes: s.durationMinutes })}</span>
-                        </span>
-                        <span className="row__price">{formatMoney(s.price as Money)}</span>
-                      </button>
-                    </li>
-                  ))}
+                  {services.map((s) => {
+                    const on = selectedIds.includes(s.id);
+                    return (
+                      <li key={s.id}>
+                        <button className={`row row--select${on ? ' is-on' : ''}`} aria-pressed={on} onClick={() => toggle(s.id)}>
+                          <span className="tick" aria-hidden>{on ? '✓' : '+'}</span>
+                          <span className="row__main">
+                            <span className="row__title">{s.name}</span>
+                            {s.description && <span className="row__desc">{s.description}</span>}
+                            <span className="row__meta">
+                              {t('online.duration', { minutes: s.durationMinutes })}
+                              {s.prepayment.mode === 'full' && ` · ${t('online.prepayFull')}`}
+                              {s.prepayment.mode === 'deposit' && ` · ${t('online.depositOf', { amount: formatMoney(s.prepayment.amount as Money) })}`}
+                            </span>
+                          </span>
+                          <span className="row__price">{formatMoney(s.price as Money)}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             );
           })}
+          {chosen.length > 0 && (
+            <div className="cart" role="region" aria-label={t('online.yourSelection')}>
+              <div className="cart__text">
+                <strong>{t('online.selectedCount', { count: chosen.length })}</strong>
+                <span>{t('online.duration', { minutes: totalMinutes })} · {formatMoney(totalPrice)}</span>
+              </div>
+              <button className="btn btn--primary btn--lg" onClick={() => setStep('staff')}>{t('online.continue')}</button>
+            </div>
+          )}
         </section>
       )}
 
-      {step === 'staff' && service && (
+      {step === 'staff' && chosen.length > 0 && (
         <section>
           <BackLink onClick={back} />
           <h2 className="h2">{t('online.chooseStaff')}</h2>
@@ -101,7 +135,7 @@ export function BookingFlow({ slug }: { slug: string }) {
                 </span>
               </button>
             </li>
-            {salon.staff.filter((s) => s.serviceIds.includes(service.id)).map((s) => (
+            {salon.staff.filter((s) => chosen.every((c) => s.serviceIds.includes(c.id))).map((s) => (
               <li key={s.id}>
                 <button className="row" onClick={() => { setStaffId(s.id); setStep('time'); }}>
                   <span className="avatar" style={{ background: s.color }}>{s.initials}</span>
@@ -116,11 +150,12 @@ export function BookingFlow({ slug }: { slug: string }) {
         </section>
       )}
 
-      {step === 'time' && service && (
+      {step === 'time' && chosen.length > 0 && (
         <TimeStep
           api={api}
           tz={tz}
-          service={service}
+          services={chosen}
+          totalMinutes={totalMinutes}
           staffId={staffId}
           onBack={back}
           onHeld={(h) => { setHold(h); setNotice(null); setStep('details'); }}
@@ -128,11 +163,11 @@ export function BookingFlow({ slug }: { slug: string }) {
         />
       )}
 
-      {step === 'details' && service && hold && (
+      {step === 'details' && chosen.length > 0 && hold && (
         <DetailsStep
           api={api}
           tz={tz}
-          service={service}
+          services={chosen}
           hold={hold}
           staffName={staffName(hold.staffId)}
           onBack={back}
@@ -141,16 +176,23 @@ export function BookingFlow({ slug }: { slug: string }) {
         />
       )}
 
-      {step === 'done' && service && hold && (
+      {step === 'done' && chosen.length > 0 && hold && (
         <section className="done">
           <div className="done__check">✓</div>
           <h2 className="h2">{t('online.thanksTitle')}</h2>
           <div className="summary">
-            <div className="summary__title">{service.name}</div>
+            <div className="summary__title">{chosen.map((s) => s.name).join(' + ')}</div>
             <div>{fmtDay(dateOf(hold.start, tz), { weekday: 'long', day: 'numeric', month: 'long' })}, {fmtTime(hold.start, tz)}</div>
             <div className="muted">{t('online.with', { name: staffName(hold.staffId) })}</div>
+            {hold.prepayment.amount > 0 && (
+              <div className="summary__price">
+                {t('online.paidNow', { amount: formatMoney(hold.prepayment as Money) })}
+                {hold.prepayment.amount < hold.total.amount &&
+                  ` · ${t('online.payRestInSalon', { amount: formatMoney({ amount: hold.total.amount - hold.prepayment.amount, currency: 'DKK' }) })}`}
+              </div>
+            )}
           </div>
-          <button className="btn btn--lg btn--block" onClick={() => { setHold(null); setService(null); setStep('service'); }}>
+          <button className="btn btn--lg btn--block" onClick={() => { setHold(null); setSelectedIds([]); setStep('service'); }}>
             {t('online.bookAnother')}
           </button>
         </section>
@@ -172,14 +214,17 @@ function BackLink({ onClick }: { onClick: () => void }) {
 interface TimeStepProps {
   api: ReturnType<typeof publicApi>;
   tz: string;
-  service: ServiceDto;
+  services: ServiceDto[];
+  totalMinutes: number;
   staffId: string | null;
   onBack: () => void;
   onHeld: (h: PublicHoldDto) => void;
   onTaken: () => void;
 }
 
-function TimeStep({ api, tz, service, staffId, onBack, onHeld, onTaken }: TimeStepProps) {
+function TimeStep({ api, tz, services, totalMinutes, staffId, onBack, onHeld, onTaken }: TimeStepProps) {
+  const ids = services.map((s) => s.id);
+  const idsKey = ids.join(',');
   const days = useMemo(() => Array.from({ length: 21 }, (_, i) => localDate(tz, i)), [tz]);
   const [date, setDate] = useState(days[0]!);
   const [slots, setSlots] = useState<SlotDto[] | null>(null);
@@ -187,8 +232,8 @@ function TimeStep({ api, tz, service, staffId, onBack, onHeld, onTaken }: TimeSt
 
   useEffect(() => {
     setSlots(null);
-    api.availability(service.id, date, staffId ?? undefined).then((r) => setSlots(r.slots)).catch(() => setSlots([]));
-  }, [api, service.id, date, staffId]);
+    api.availability(ids, date, staffId ?? undefined).then((r) => setSlots(r.slots)).catch(() => setSlots([]));
+  }, [api, idsKey, date, staffId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Skip forward to the first day with free times on first load.
   const [autoAdvanced, setAutoAdvanced] = useState(false);
@@ -205,12 +250,12 @@ function TimeStep({ api, tz, service, staffId, onBack, onHeld, onTaken }: TimeSt
   async function pick(slot: SlotDto) {
     setBusy(slot.start);
     try {
-      const hold = await api.hold({ serviceId: service.id, start: slot.start, ...(staffId ? { staffId } : {}) }, crypto.randomUUID());
+      const hold = await api.hold({ serviceIds: ids, start: slot.start, ...(staffId ? { staffId } : {}) }, crypto.randomUUID());
       onHeld(hold);
     } catch (err) {
       if (err instanceof PublicApiError && err.status === 409) {
         onTaken();
-        const r = await api.availability(service.id, date, staffId ?? undefined);
+        const r = await api.availability(ids, date, staffId ?? undefined);
         setSlots(r.slots);
       }
     } finally {
@@ -227,7 +272,7 @@ function TimeStep({ api, tz, service, staffId, onBack, onHeld, onTaken }: TimeSt
     <section>
       <BackLink onClick={onBack} />
       <h2 className="h2">{t('online.chooseTime')}</h2>
-      <p className="muted lead">{service.name} · {t('online.duration', { minutes: service.durationMinutes })}</p>
+      <p className="muted lead">{services.map((s) => s.name).join(' + ')} · {t('online.duration', { minutes: totalMinutes })}</p>
       <div className="days" role="tablist">
         {days.map((d) => (
           <button key={d} role="tab" aria-selected={d === date} className={`day${d === date ? ' is-active' : ''}`} onClick={() => { setAutoAdvanced(true); setDate(d); }}>
@@ -262,7 +307,7 @@ function TimeStep({ api, tz, service, staffId, onBack, onHeld, onTaken }: TimeSt
 interface DetailsProps {
   api: ReturnType<typeof publicApi>;
   tz: string;
-  service: ServiceDto;
+  services: ServiceDto[];
   hold: PublicHoldDto;
   staffName: string;
   onBack: () => void;
@@ -270,7 +315,7 @@ interface DetailsProps {
   onDone: () => void;
 }
 
-function DetailsStep({ api, tz, service, hold, staffName, onBack, onExpired, onDone }: DetailsProps) {
+function DetailsStep({ api, tz, services, hold, staffName, onBack, onExpired, onDone }: DetailsProps) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -290,6 +335,10 @@ function DetailsStep({ api, tz, service, hold, staffName, onBack, onExpired, onD
     return () => clearInterval(id);
   }, [hold.expiresAt, onExpired]);
 
+  const prepay = hold.prepayment as Money;
+  const total = hold.total as Money;
+  const mustPay = prepay.amount > 0;
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -297,6 +346,8 @@ function DetailsStep({ api, tz, service, hold, staffName, onBack, onExpired, onD
       await api.confirm({
         holdId: hold.holdId, acceptedTerms: true, marketingConsent: marketing,
         customer: { name, phone, ...(email ? { email } : {}) },
+        // Draft: built-in test payment. Production: redirect to the payment provider, confirm on webhook.
+        ...(mustPay ? { payment: { method: 'test_card' } } : {}),
       }, key);
       onDone();
     } catch (err) {
@@ -315,10 +366,19 @@ function DetailsStep({ api, tz, service, hold, staffName, onBack, onExpired, onD
       <h2 className="h2">{t('online.yourDetails')}</h2>
       <div className="summary">
         <div className="summary__eyebrow">{t('online.summary')}</div>
-        <div className="summary__title">{service.name}</div>
+        <div className="summary__title">{services.map((s) => s.name).join(' + ')}</div>
         <div>{fmtDay(dateOf(hold.start, tz), { weekday: 'long', day: 'numeric', month: 'long' })}, {fmtTime(hold.start, tz)}–{fmtTime(hold.end, tz)}</div>
         <div className="muted">{t('online.with', { name: staffName })}</div>
-        <div className="summary__price">{formatMoney(service.price as Money)}</div>
+        <div className="summary__price">{t('online.total')}: {formatMoney(total)}</div>
+        {mustPay ? (
+          <div className="prepay">
+            {prepay.amount >= total.amount
+              ? t('online.prepayAllNow', { amount: formatMoney(prepay) })
+              : t('online.prepayDepositNow', { amount: formatMoney(prepay), rest: formatMoney({ amount: total.amount - prepay.amount, currency: 'DKK' }) })}
+          </div>
+        ) : (
+          <div className="prepay prepay--none">{t('online.payInSalon')}</div>
+        )}
         <div className="timer">{t('online.holdExpires', { time: `${mm}:${ss}` })}</div>
       </div>
       <form className="form" onSubmit={submit}>
@@ -333,7 +393,16 @@ function DetailsStep({ api, tz, service, hold, staffName, onBack, onExpired, onD
         </label>
         <label className="check"><input type="checkbox" required checked={terms} onChange={(e) => setTerms(e.target.checked)} /> <span>{t('online.acceptTerms')}</span></label>
         <label className="check"><input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} /> <span>{t('online.marketingConsent')}</span></label>
-        <button className="btn btn--primary btn--lg btn--block" disabled={busy || !terms}>{t('online.confirm')}</button>
+        {mustPay && (
+          <div className="card-pay">
+            <div className="card-pay__head">{t('online.paymentTitle')}<span className="test-badge">{t('online.testPayment')}</span></div>
+            <div className="card-pay__row"><span>{t('online.cardNumber')}</span><span className="mono">4111 1111 1111 1111</span></div>
+            <p className="faint card-pay__note">{t('online.testPaymentNote')}</p>
+          </div>
+        )}
+        <button className="btn btn--primary btn--lg btn--block" disabled={busy || !terms}>
+          {mustPay ? t('online.payAndConfirm', { amount: formatMoney(prepay) }) : t('online.confirm')}
+        </button>
       </form>
     </section>
   );

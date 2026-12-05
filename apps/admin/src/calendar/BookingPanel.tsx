@@ -17,7 +17,8 @@ interface Props {
 
 export function BookingPanel({ booking, data, onClose, onCancelled, onError }: Props) {
   const tz = data.location.timeZone;
-  const service = data.services.find((s) => s.id === booking.serviceId);
+  const services = booking.serviceIds.map((id) => data.services.find((s) => s.id === id)).filter((s) => s !== undefined);
+  const pay = booking.payment;
   const staff = data.staff.find((s) => s.id === booking.staffId);
   const [busy, setBusy] = useState(false);
 
@@ -47,10 +48,18 @@ export function BookingPanel({ booking, data, onClose, onCancelled, onError }: P
       </header>
 
       <dl className="facts">
-        <div><dt>{t('booking.service')}</dt><dd>{service?.name}</dd></div>
+        <div><dt>{t('booking.service')}</dt><dd>{services.map((s) => <div key={s.id}>{s.name}</div>)}</dd></div>
         <div><dt>{t('booking.staff')}</dt><dd>{staff?.displayName}</dd></div>
         <div><dt>{t('booking.time')}</dt><dd>{fmtLongDate(data.date)}, {fmtTime(booking.start, tz)}–{fmtTime(booking.end, tz)}</dd></div>
         <div><dt>{t('booking.price')}</dt><dd>{formatMoney(booking.price as Parameters<typeof formatMoney>[0])}</dd></div>
+        <div>
+          <dt>{t('booking.payment')}</dt>
+          <dd className={`pay pay--${pay.status}`}>
+            {pay.status === 'not_required' && t('booking.payment.not_required')}
+            {pay.status === 'pending' && t('booking.payment.pending', { amount: formatMoney(pay.required as Parameters<typeof formatMoney>[0]) })}
+            {pay.status === 'paid' && t('booking.payment.paid', { amount: formatMoney(pay.paid as Parameters<typeof formatMoney>[0]) })}
+          </dd>
+        </div>
         {booking.note && <div><dt>{t('booking.note')}</dt><dd>{booking.note}</dd></div>}
       </dl>
 

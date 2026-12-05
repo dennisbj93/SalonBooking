@@ -20,9 +20,9 @@ export const publicApi = (slug: string) => {
   const base = `/public/v1/salons/${encodeURIComponent(slug)}`;
   return {
     salon: () => call<PublicSalonDto>(base),
-    availability: (serviceId: string, date: string, staffId?: string) =>
-      call<{ slots: SlotDto[] }>(`${base}/availability?serviceId=${serviceId}&date=${date}${staffId ? `&staffId=${staffId}` : ''}`),
-    hold: (body: { serviceId: string; staffId?: string; start: string }, key: string) =>
+    availability: (serviceIds: string[], date: string, staffId?: string) =>
+      call<{ slots: SlotDto[] }>(`${base}/availability?serviceIds=${serviceIds.join(',')}&date=${date}${staffId ? `&staffId=${staffId}` : ''}`),
+    hold: (body: { serviceIds: string[]; staffId?: string; start: string }, key: string) =>
       call<PublicHoldDto>(`${base}/holds`, { method: 'POST', body: JSON.stringify(body) }, key),
     confirm: (body: unknown, key: string) =>
       call<{ id: string }>(`${base}/bookings`, { method: 'POST', body: JSON.stringify(body) }, key),

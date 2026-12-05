@@ -105,3 +105,10 @@
 .seg--compact .seg__body { padding: 3px 8px; }
 .seg__customer--inline { font-size: 12px; color: var(--color-ink); margin-left: 4px; }
 .product { font-size: 17px; padding: 0 var(--space-2); opacity: .8; }
+.paid-dot { margin-left: 2px; font-size: 9px; font-weight: 700; background: var(--color-accent); color: #fff; border-radius: 4px; padding: 0 3px; line-height: 14px; }
+.pay--paid { color: var(--color-accent); }
+.pay--pending { color: #8a6416; }
+.svc-list { display: flex; flex-direction: column; gap: var(--space-2); }
+.svc-row { display: flex; gap: var(--space-2); }
+.svc-row select { flex: 1; min-width: 0; }
+.link-btn { border: 0; background: none; color: var(--color-accent); font-weight: 600; padding: 4px 0; text-align: left; }

@@ -34,7 +34,7 @@ bookingRoutes.post('/bookings', tenantScope, zValidator('json', CreateBookingReq
   const body = c.req.valid('json');
   const ctx = ctxOf(c);
   const res = booking.createBooking(ctx, {
-    serviceId: body.serviceId, staffId: body.staffId, start: Date.parse(body.start), channel: 'internal',
+    serviceIds: body.serviceIds, staffId: body.staffId, start: Date.parse(body.start), channel: 'internal',
     customer: body.customer, note: body.note,
   });
   if (!res.ok) return c.json(...fail(res));

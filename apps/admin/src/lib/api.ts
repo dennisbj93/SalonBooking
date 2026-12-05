@@ -19,9 +19,9 @@ async function request<T>(path: string, init?: RequestInit & { idempotent?: bool
 
 export const api = {
   calendar: (date: string) => request<CalendarDayDto>(`/api/v1/calendar?date=${date}`),
-  availability: (serviceId: string, date: string, staffId?: string) =>
+  availability: (serviceIds: string[], date: string, staffId?: string) =>
     request<{ slots: SlotDto[] }>(
-      `/api/v1/availability?serviceId=${serviceId}&date=${date}${staffId ? `&staffId=${staffId}` : ''}`,
+      `/api/v1/availability?serviceIds=${serviceIds.join(',')}&date=${date}${staffId ? `&staffId=${staffId}` : ''}`,
     ),
   createBooking: (body: CreateBookingRequest) =>
     request<BookingDto>('/api/v1/bookings', { method: 'POST', body: JSON.stringify(body), idempotent: true }),

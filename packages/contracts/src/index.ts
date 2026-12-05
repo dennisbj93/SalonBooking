@@ -30,6 +30,10 @@ export const ServiceDto = z.object({
   segments: z.array(SegmentDefDto),
   onlineBookable: z.boolean(),
   color: z.string(),
+  /** Order when combined with other services in one booking (lower first, e.g. colour before cut). */
+  comboPosition: z.number().int(),
+  /** What an online client pays up front for this service (amount = resolved for its price). */
+  prepayment: z.object({ mode: z.enum(['none', 'deposit', 'full']), amount: MoneyDto }),
 });
 export type ServiceDto = z.infer<typeof ServiceDto>;
 
@@ -66,6 +70,7 @@ export const BookingSegmentDto = z.object({
   blocksStaff: z.boolean(),
   staffId: uuid.nullable(),
   resourceId: uuid.nullable(),
+  serviceId: uuid.nullable(),
 });
 export type BookingSegmentDto = z.infer<typeof BookingSegmentDto>;
 
@@ -76,13 +81,19 @@ export const BookingDto = z.object({
   id: uuid,
   status: BookingStatus,
   channel: z.enum(['internal', 'online']),
-  serviceId: uuid,
+  /** Services in the order they are performed. */
+  serviceIds: z.array(uuid).min(1),
   staffId: uuid,
   customer: z.object({ id: uuid, name: z.string(), phone: z.string().nullable() }),
   start: isoInstant,
   end: isoInstant,
   price: MoneyDto,
   note: z.string().nullable(),
+  payment: z.object({
+    required: MoneyDto,
+    paid: MoneyDto,
+    status: z.enum(['not_required', 'pending', 'paid']),
+  }),
   version: z.number().int(),
   segments: z.array(BookingSegmentDto),
 });
@@ -115,14 +126,22 @@ export type ConflictReason = z.infer<typeof ConflictReason>;
 export const SlotDto = z.object({ start: isoInstant, end: isoInstant, staffId: uuid });
 export type SlotDto = z.infer<typeof SlotDto>;
 
+/** One booking may hold several services (e.g. colour + cut). */
+export const ServiceIdList = z.array(uuid).min(1).max(5);
+/** Query form: `serviceIds=a,b,c`. */
+const serviceIdsParam = z
+  .string()
+  .transform((v) => v.split(',').filter(Boolean))
+  .pipe(ServiceIdList);
+
 export const AvailabilityQuery = z.object({
-  serviceId: uuid,
+  serviceIds: serviceIdsParam,
   date: isoDate,
   staffId: uuid.optional(),
 });
 
 export const CreateBookingRequest = z.object({
-  serviceId: uuid,
+  serviceIds: ServiceIdList,
   staffId: uuid,
   start: isoInstant,
   customer: z.object({
@@ -142,7 +161,7 @@ export const MoveBookingRequest = z.object({
 export type MoveBookingRequest = z.infer<typeof MoveBookingRequest>;
 
 export const PublicHoldRequest = z.object({
-  serviceId: uuid,
+  serviceIds: ServiceIdList,
   staffId: uuid.optional(),
   start: isoInstant,
 });
@@ -152,6 +171,9 @@ export const PublicHoldDto = z.object({
   start: isoInstant,
   end: isoInstant,
   expiresAt: isoInstant,
+  /** Amount to pay online before the booking is confirmed (0 = pay in the salon). */
+  prepayment: MoneyDto,
+  total: MoneyDto,
 });
 export type PublicHoldDto = z.infer<typeof PublicHoldDto>;
 
@@ -165,6 +187,8 @@ export const PublicConfirmRequest = z.object({
   note: z.string().max(500).optional(),
   acceptedTerms: z.literal(true),
   marketingConsent: z.boolean().default(false),
+  /** Required when the hold has a prepayment. Draft: only the built-in test provider. */
+  payment: z.object({ method: z.enum(['test_card']) }).optional(),
 });
 export type PublicConfirmRequest = z.infer<typeof PublicConfirmRequest>;
 

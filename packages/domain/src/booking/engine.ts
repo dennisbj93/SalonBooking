@@ -12,11 +12,37 @@ export interface ServiceSegmentDef {
   minutes: number;
   blocksStaff: boolean;
   resourceType: string | null;
+  /** Set when the segment comes from a combined booking (several services). */
+  serviceId?: string;
 }
 
 export interface ServiceDef {
   id: string;
   segments: readonly ServiceSegmentDef[];
+}
+
+/** A service as it takes part in a combination: `comboPosition` orders it (colour before cut). */
+export interface ComboService extends ServiceDef {
+  comboPosition: number;
+}
+
+/**
+ * Combines several services booked together by the same client into one
+ * sequential plan. The client is busy throughout, so segments follow each
+ * other; ordering is by `comboPosition` (e.g. colour 10, cut 20, styling 40),
+ * then by the order the client chose. Processing time inside each service is
+ * kept, so the stylist is still free for others during it.
+ */
+export function combineServices(services: readonly ComboService[]): ServiceDef {
+  if (services.length === 0) throw new Error('At least one service is required');
+  const ordered = services
+    .map((s, i) => ({ s, i }))
+    .sort((a, b) => a.s.comboPosition - b.s.comboPosition || a.i - b.i)
+    .map(({ s }) => s);
+  return {
+    id: ordered.map((s) => s.id).join('+'),
+    segments: ordered.flatMap((s) => s.segments.map((seg) => ({ ...seg, serviceId: s.id }))),
+  };
 }
 
 export interface StaffState {
@@ -42,6 +68,7 @@ export interface PlacedSegment {
   staffId: string | null;
   resourceId: string | null;
   resourceType: string | null;
+  serviceId: string | null;
 }
 
 export type ConflictReason =
@@ -139,6 +166,7 @@ export function place(input: PlaceInput): PlacementResult {
       staffId: seg.blocksStaff ? staff.id : null,
       resourceId,
       resourceType: seg.resourceType,
+      serviceId: seg.serviceId ?? null,
     });
   }
   const last = placed[placed.length - 1];

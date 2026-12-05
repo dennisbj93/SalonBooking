@@ -148,7 +148,7 @@ export function CalendarGrid({ data, isToday, selectedId, onSelect, onEmptyClick
                   <BookingBlock
                     key={b.id}
                     booking={b}
-                    service={data.services.find((x) => x.id === b.serviceId)}
+                    services={b.serviceIds.map((id) => data.services.find((x) => x.id === id)).filter((x) => x !== undefined)}
                     tz={tz}
                     y={y}
                     nested={nested(b)}
@@ -188,7 +188,7 @@ function offIntervals(working: Array<[number, number]>, range: { start: number; 
 
 interface BlockProps {
   booking: BookingDto;
-  service: CalendarDayDto['services'][number] | undefined;
+  services: Array<CalendarDayDto['services'][number]>;
   tz: string;
   y: (iso: string) => number;
   nested: boolean;
@@ -197,8 +197,11 @@ interface BlockProps {
   onPointerDown: (e: ReactPointerEvent) => void;
 }
 
-function BookingBlock({ booking, service, tz, y, nested, selected, dragging, onPointerDown }: BlockProps) {
-  const color = service?.color ?? '#c9b8a6';
+function BookingBlock({ booking, services, tz, y, nested, selected, dragging, onPointerDown }: BlockProps) {
+  const colorOf = (serviceId: string | null) =>
+    services.find((s) => s.id === serviceId)?.color ?? services[0]?.color ?? '#c9b8a6';
+  const serviceNames = services.map((s) => s.name).join(' + ');
+  const prepaid = booking.payment.status === 'paid';
   // Consecutive active segments are drawn as one card with thin dividers; processing time on its own.
   const groups: Array<typeof booking.segments> = [];
   for (const seg of booking.segments) {
@@ -233,9 +236,9 @@ function BookingBlock({ booking, service, tz, y, nested, selected, dragging, onP
           <div
             key={first.index}
             className={cls}
-            style={{ top, height: h - 2, ['--svc' as string]: color }}
+            style={{ top, height: h - 2, ['--svc' as string]: colorOf(first.serviceId) }}
             onPointerDown={onPointerDown}
-            title={`${booking.customer.name} · ${service?.name ?? ''}\n${title}`}
+            title={`${booking.customer.name} · ${serviceNames}\n${title}`}
           >
             {group.slice(1).map((sg) => (
               <div key={sg.index} className="seg__divider" style={{ top: y(sg.start) - top }}>
@@ -249,6 +252,7 @@ function BookingBlock({ booking, service, tz, y, nested, selected, dragging, onP
                 <div className="seg__time">
                   {fmtTime(booking.start, tz)}–{fmtTime(booking.end, tz)}
                   {booking.channel === 'online' && <Icon name="globe" size={12} />}
+                  {prepaid && <span className="paid-dot" title={t('booking.payment.paid', { amount: '' }).trim()}>kr</span>}
                   {compact && (
                     <span className="seg__customer seg__customer--inline">
                       {booking.status === 'held' ? t('booking.status.held') : booking.customer.name}
@@ -260,7 +264,7 @@ function BookingBlock({ booking, service, tz, y, nested, selected, dragging, onP
                     {booking.status === 'held' ? t('booking.status.held') : booking.customer.name}
                   </div>
                 )}
-                {h > 50 && <div className="seg__service">{service?.name}</div>}
+                {h > 50 && <div className="seg__service">{serviceNames}</div>}
               </div>
             ) : (
               <div className="seg__label">{first.label}</div>

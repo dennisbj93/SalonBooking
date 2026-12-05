@@ -42,8 +42,13 @@ export function createDemoStore(now: number = Date.now()): MemoryStore {
   const styling = cat('Vask og styling', 3);
   const barber = cat('Barber', 4);
 
+  // Combination order: colour before cut, barber after cut, styling/treatments last.
+  const comboPositionOf: Record<string, number> = { [farve]: 10, [klip]: 20, [barber]: 30, [styling]: 40 };
   const svc = (categoryId: string, name: string, price: number, color: string, segments: ServiceSegmentDef[], description: string | null = null): Service => {
-    const s: Service = { tenantId: T, id: id('0b'), categoryId, name, description, price: kr(price), vatRateBp: 2500, onlineBookable: true, color, segments };
+    const s: Service = {
+      tenantId: T, id: id('0b'), categoryId, name, description, price: kr(price), vatRateBp: 2500, onlineBookable: true, color, segments,
+      comboPosition: comboPositionOf[categoryId] ?? 50, prepayment: { mode: 'none' },
+    };
     store.services.push(s);
     return s;
   };
@@ -71,6 +76,12 @@ export function createDemoStore(now: number = Date.now()): MemoryStore {
   const vaskFoen = svc(styling, 'Vask og føn', 395, '#bfc8b5', [seg('Vask', 10, true, 'wash'), seg('Føn', 30, true, 'chair')]);
   const skaeg = svc(barber, 'Skægtrim', 225, '#9fb0a8', [seg('Skægtrim', 20, true, 'chair')]);
   const herreSkaeg = svc(barber, 'Herreklip og skæg', 545, '#93a59b', [seg('Klip og skæg', 45, true, 'chair')]);
+  svc(styling, 'Hårkur', 195, '#c9c2a8', [seg('Hårkur', 15, true, 'wash')], 'Plejende kur – godt sammen med klip eller farve.');
+
+  // Prepayment rules for online booking (long colour services protect against no-shows).
+  farveKlip.prepayment = { mode: 'deposit', amount: kr(300) };
+  bundfarve.prepayment = { mode: 'deposit', percentBp: 2500 };
+  striber.prepayment = { mode: 'full' };
 
   const all = store.services.map((s) => s.id);
   const staff = (displayName: string, title: string, color: string, schedule: Staff['schedule'], serviceIds: string[]): Staff => {
@@ -118,14 +129,18 @@ function seedBookings(store: MemoryStore, now: number, s: Record<string, Service
       while (cursor < end) {
         if (rnd() > density) { cursor += (15 + Math.floor(rnd() * 3) * 15) * MINUTE; continue; }
         const service = pick(weighted.filter((x) => member.serviceIds.includes(x.id)));
-        const res = book(ctx, store, service, member.id, cursor, rnd);
+        const combo = [service];
+        // Some clients combine services: roots + cut, cut + beard.
+        if (service === s.bundfarve && member.serviceIds.includes(s.dameklip!.id) && rnd() < 0.5) combo.push(s.dameklip!);
+        if (service === s.herreklip && member.serviceIds.includes(s.skaeg!.id) && rnd() < 0.4) combo.push(s.skaeg!);
+        const res = book(ctx, store, combo, member.id, cursor, rnd);
         if (!res) { cursor += 15 * MINUTE; continue; }
         const firstActive = res.segments.find((x) => x.blocksStaff);
         const processing = res.segments.find((x) => !x.blocksStaff);
         if (processing && firstActive && rnd() < 0.8) {
           // Put a short service into the processing time – the core showcase.
           const filler = pick(fillers.filter((x) => member.serviceIds.includes(x.id)));
-          if (filler) book(ctx, store, filler, member.id, processing.start, rnd);
+          if (filler) book(ctx, store, [filler], member.id, processing.start, rnd);
         }
         cursor = res.end;
       }
@@ -133,13 +148,15 @@ function seedBookings(store: MemoryStore, now: number, s: Record<string, Service
   }
 }
 
-function book(ctx: Ctx, store: MemoryStore, service: Service, staffId: string, start: number, rnd: () => number) {
+function book(ctx: Ctx, store: MemoryStore, services: Service[], staffId: string, start: number, rnd: () => number) {
   const first = FIRST[Math.floor(rnd() * FIRST.length)]!;
   const last = LAST[Math.floor(rnd() * LAST.length)]!;
   const phone = `+45 ${20 + Math.floor(rnd() * 79)} ${10 + Math.floor(rnd() * 89)} ${10 + Math.floor(rnd() * 89)} ${10 + Math.floor(rnd() * 89)}`;
   const res = createBooking(ctx, {
-    serviceId: service.id, staffId, start, channel: rnd() < 0.45 ? 'online' : 'internal',
+    serviceIds: services.map((x) => x.id), staffId, start, channel: rnd() < 0.45 ? 'online' : 'internal',
     customer: { name: `${first} ${last}`, phone },
   });
-  return res.ok ? res.value : null;
+  if (!res.ok) return null;
+  res.value.prepaymentPaid = res.value.prepaymentRequired; // seeded online bookings have paid their deposit
+  return res.value;
 }
