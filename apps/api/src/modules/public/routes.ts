@@ -17,6 +17,18 @@ publicRoutes.use('/salons/:slug', publicTenant);
 const ctxOf = (c: { get: <K extends 'store' | 'publicTenantId'>(k: K) => AppEnv['Variables'][K] }): booking.Ctx => ({
   store: c.get('store'), tenantId: c.get('publicTenantId'), now: Date.now(), actor: 'online',
 });
+/**
+ * Online, a client picks one main service and then only the add-ons the salon offers for it.
+ * Returns false for any other combination (the admin calendar may combine freely).
+ */
+function isOfferedOnline(ctx: booking.Ctx, ids: string[]): boolean {
+  const services = ctx.store.servicesOf(ctx.tenantId);
+  return ids.some((mainId) => {
+    const main = services.find((s) => s.id === mainId);
+    return !!main && !main.addOnOnly && ids.every((id) => id === mainId || main.addOnIds.includes(id));
+  });
+}
+
 const tenantScope = idempotency((c) => `public:${c.get('publicTenantId')}`);
 
 publicRoutes.get('/salons/:slug', (c) => {
@@ -36,7 +48,9 @@ publicRoutes.get('/salons/:slug', (c) => {
 });
 
 publicRoutes.get('/salons/:slug/availability', zValidator('query', AvailabilityQuery), (c) => {
-  const res = booking.availability(ctxOf(c), { ...c.req.valid('query'), channel: 'online' });
+  const q = c.req.valid('query');
+  if (!isOfferedOnline(ctxOf(c), q.serviceIds)) return c.json({ error: 'combination_not_offered' }, 422);
+  const res = booking.availability(ctxOf(c), { ...q, channel: 'online' });
   if (!res.ok) return c.json({ error: res.error }, res.status);
   return c.json({ slots: res.value });
 });
@@ -44,6 +58,7 @@ publicRoutes.get('/salons/:slug/availability', zValidator('query', AvailabilityQ
 publicRoutes.post('/salons/:slug/holds', tenantScope, zValidator('json', PublicHoldRequest), (c) => {
   const body = c.req.valid('json');
   const ctx = ctxOf(c);
+  if (!isOfferedOnline(ctx, body.serviceIds)) return c.json({ error: 'combination_not_offered' }, 422);
   const start = Date.parse(body.start);
   let staffId = body.staffId;
   if (!staffId) {

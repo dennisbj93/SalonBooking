@@ -148,10 +148,29 @@ describe('public online booking API', () => {
   it('only offers staff who can do every chosen service', async () => {
     const salon = (await (await app.request('/public/v1/salons/salon-nord')).json()) as any;
     const beard = salon.services.find((s: any) => s.name === 'Skægtrim');
-    const colour = salon.services.find((s: any) => s.name === 'Bundfarve');
-    const res = (await (await app.request(`/public/v1/salons/salon-nord/availability?serviceIds=${beard.id},${colour.id}&date=${date}`)).json()) as any;
-    const mikkel = salon.staff.find((s: any) => s.displayName === 'Mikkel Dahl');
-    expect(res.slots.every((s: any) => s.staffId === mikkel.id)).toBe(true);
+    const cut = salon.services.find((s: any) => s.name === 'Herreklip');
+    let res: any = { slots: [] };
+    for (let i = 0, day = date; i < 7 && res.slots.length === 0; i++, day = addDays(day, 1)) {
+      res = await (await app.request(`/public/v1/salons/salon-nord/availability?serviceIds=${cut.id},${beard.id}&date=${day}`)).json();
+    }
+    const barbers = salon.staff.filter((s: any) => ['Mikkel Dahl', 'Jonas Berg'].includes(s.displayName)).map((s: any) => s.id);
+    expect(res.slots.length).toBeGreaterThan(0);
+    expect(res.slots.every((s: any) => barbers.includes(s.staffId))).toBe(true);
+  });
+
+  it('online only allows one main service plus the add-ons the salon offers for it', async () => {
+    const salon = (await (await app.request('/public/v1/salons/salon-nord')).json()) as any;
+    const by = (name: string) => salon.services.find((s: any) => s.name === name);
+    const avail = (ids: string[]) => app.request(`/public/v1/salons/salon-nord/availability?serviceIds=${ids.join(',')}&date=${date}`);
+    expect(by('Dameklip').addOnIds).toContain(by('Hårkur').id);
+    expect((await avail([by('Dameklip').id, by('Hårkur').id])).status).toBe(200);
+    expect((await avail([by('Hårkur').id, by('Dameklip').id])).status).toBe(200); // order does not matter
+    expect((await avail([by('Hårkur').id])).status).toBe(422); // add-on only
+    expect((await avail([by('Dameklip').id, by('Herreklip').id])).status).toBe(422); // two main services
+    const hold = await app.request('/public/v1/salons/salon-nord/holds',
+      json({ serviceIds: [by('Skægtrim').id, by('Striber i folie').id], start: `${date}T09:00:00.000Z` }));
+    expect(hold.status).toBe(422);
+    expect(((await hold.json()) as any).error).toBe('combination_not_offered');
   });
 
   it('returns 404 for an unknown salon', async () => {

@@ -21,6 +21,10 @@ export interface Service {
   /** Order in combined bookings (lower first): colour 10, cut 20, barber 30, styling 40. */
   comboPosition: number;
   prepayment: PrepaymentRule;
+  /** Services the client may add to this one in online booking, in display order. */
+  addOnIds: string[];
+  /** Only offered as an add-on online, never as the first choice (e.g. Hårkur). */
+  addOnOnly: boolean;
 }
 export interface Customer { tenantId: string; id: string; name: string; phone: string | null; email: string | null }
 export type BookingStatus = 'held' | 'booked' | 'arrived' | 'completed' | 'cancelled' | 'no_show';

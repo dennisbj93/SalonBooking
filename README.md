@@ -17,14 +17,14 @@ Et klikbart udkast af salon-kernen ovenpå arkitekturplanen:
 | API | Hono på Workers: kalender, ledige tider, opret/flyt/aflys booking, offentlig booking med 7-minutters hold, Idempotency-Key, outbox og audit log | `apps/api` |
 | Admin | Dagskalender pr. medarbejder, trækketid vist som smal skraveret stribe så andre kunder kan ligge ved siden af, træk-og-slip med optimistisk UI og forklaring ved afvisning, ny booking, bookingdetaljer | `apps/admin` |
 | Onlinebooking | Mobile-first flow i 4 trin: behandlinger → frisør (eller "første ledige") → tid → oplysninger med samtykker → bekræftelse | `apps/sites` |
-| Kombinationer | Kunden kan vælge op til 5 behandlinger i én booking (fx farve + klip + kur). De udføres i fast rækkefølge (farve før klip), kun frisører der kan alle behandlinger vises, og kalenderen viser hver del i sin farve | `packages/domain`, alle apps |
+| Kombinationer og tilvalg | Online vælger kunden først én behandling. Derefter vises de tilvalg, salonen har knyttet til netop den behandling (fx Dameklip → Hårkur, Bundfarve), eller kunden fortsætter direkte. Behandlinger uden tilvalg går direkte videre til frisør og tid. Tilvalg udføres i fast rækkefølge (farve før klip), kun frisører der kan det hele vises, og API'et afviser kombinationer, salonen ikke tilbyder. Salonen kan selv kombinere frit i kalenderen | `packages/domain`, `apps/sites`, `packages/db/migrations/0003_service_add_ons.sql` |
 | Kasse og bogføring | Betal en booking med kort/MobilePay på terminal, kontant, ekstern terminal eller bankoverførsel, også delt. Beløbet sendes til terminalen, og salget bogføres først, når kunden har betalt. Hver betaling bogføres straks som en postering, der altid balancerer, på betalingsmådens beholdningskonto; udbetalinger flytter pengene til Bank minus gebyr. Kassesiden viser dagens betalinger, beholdning og posteringer | `packages/domain/src/accounting`, `apps/api/src/modules/payments`, `apps/admin/src/pos` |
 | Fakturaer | Fanen Fakturaer viser alle fakturaer og kreditnotaer med periode, søgning på nummer eller kunde og status (betalt, delvist krediteret, krediteret). Hver faktura vises som et dokument med salonens CVR, linjer ekskl./inkl. moms, moms pr. sats, forudbetaling, drikkepenge, betalinger med reference og tilknyttede kreditnotaer; den kan printes/gemmes som PDF og krediteres direkte | `apps/admin/src/invoices`, `GET /api/v1/invoices` |
 | Forudbetaling | Regel pr. behandling: ingen, depositum (beløb eller procent) eller fuld forudbetaling. Gælder kun onlinebooking; kalenderen viser betalingsstatus. Udkastet bruger en testbetaling i stedet for en rigtig betalingsudbyder | `packages/domain/src/booking/prepayment.ts`, `apps/api` |
 
 ![Kalender](docs/udkast/admin-kalender.png)
 ![Onlinebooking](docs/udkast/onlinebooking.png)
-![Flere behandlinger](docs/udkast/onlinebooking-flere-behandlinger.png)
+![Tilvalg](docs/udkast/onlinebooking-tilvalg.png)
 ![Forudbetaling](docs/udkast/onlinebooking-forudbetaling.png)
 ![Kombination i kalenderen](docs/udkast/kombination-kalender.png)
 ![Betaling](docs/udkast/kasse-betaling.png)

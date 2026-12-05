@@ -81,6 +81,11 @@ export const da = {
   'reason.unknown': 'ukendt fejl',
 
   'online.chooseService': 'Vælg behandling',
+  'online.addOnsTitle': 'Vil du tilføje noget?',
+  'online.addOnsHint': 'Tilvalg',
+  'online.yourChoice': 'Du har valgt',
+  'online.change': 'Skift',
+  'online.continueWithout': 'Fortsæt uden tilvalg',
   'online.chooseStaff': 'Vælg frisør',
   'online.anyStaff': 'Første ledige',
   'online.anyStaffHint': 'Vi finder den bedste tid for dig',

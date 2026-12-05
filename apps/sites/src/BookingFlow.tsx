@@ -4,8 +4,8 @@ import { t } from '@lightbook/i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { PublicApiError, publicApi } from './api';
 
-type Step = 'service' | 'staff' | 'time' | 'details' | 'done';
-const STEP_NO: Record<Step, number> = { service: 1, staff: 2, time: 3, details: 4, done: 4 };
+type Step = 'service' | 'addons' | 'staff' | 'time' | 'details' | 'done';
+const STEP_NO: Record<Step, number> = { service: 1, addons: 1, staff: 2, time: 3, details: 4, done: 4 };
 
 const fmtTime = (iso: string, tz: string) =>
   new Intl.DateTimeFormat('da-DK', { timeZone: tz, hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
@@ -21,7 +21,7 @@ function inComboOrder(all: ServiceDto[], ids: string[]): ServiceDto[] {
     .map((x) => x.s);
 }
 const sumMoney = (xs: Money[]): Money => ({ amount: xs.reduce((a, m) => a + m.amount, 0), currency: 'DKK' });
-const MAX_SERVICES = 5;
+const MAX_ADD_ONS = 4;
 
 const localDate = (tz: string, offsetDays = 0) => {
   const d = new Date(new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date()) + 'T12:00:00Z');
@@ -33,7 +33,8 @@ export function BookingFlow({ slug }: { slug: string }) {
   const api = useMemo(() => publicApi(slug), [slug]);
   const [salon, setSalon] = useState<PublicSalonDto | null>(null);
   const [step, setStep] = useState<Step>('service');
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [mainId, setMainId] = useState<string | null>(null);
+  const [addOnIds, setAddOnIds] = useState<string[]>([]);
   const [staffId, setStaffId] = useState<string | null>(null); // null = first available
   const [hold, setHold] = useState<PublicHoldDto | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -43,17 +44,30 @@ export function BookingFlow({ slug }: { slug: string }) {
 
   if (!salon) return <div className="page"><div className="loading" /></div>;
   const tz = salon.location.timeZone;
-  const chosen = inComboOrder(salon.services, selectedIds);
+  const main = salon.services.find((s) => s.id === mainId) ?? null;
+  const chosen = inComboOrder(salon.services, main ? [main.id, ...addOnIds] : []);
+  // Add-ons the salon offers for the main service that at least one staff member can do together with it.
+  const offeredAddOns = main
+    ? main.addOnIds.map((id) => salon.services.find((s) => s.id === id)!).filter((a) =>
+        a && salon.staff.some((st) => st.serviceIds.includes(main.id) && st.serviceIds.includes(a.id)))
+    : [];
   const totalPrice = sumMoney(chosen.map((s) => s.price as Money));
   const totalMinutes = chosen.reduce((a, s) => a + s.durationMinutes, 0);
   const totalPrepay = sumMoney(chosen.map((s) => s.prepayment.amount as Money));
-  const toggle = (id: string) =>
-    setSelectedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : ids.length < MAX_SERVICES ? [...ids, id] : ids));
+  const toggleAddOn = (id: string) =>
+    setAddOnIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : ids.length < MAX_ADD_ONS ? [...ids, id] : ids));
+  const chooseMain = (id: string) => {
+    const s = salon.services.find((x) => x.id === id)!;
+    setMainId(id);
+    setAddOnIds([]);
+    const hasAddOns = s.addOnIds.some((a) => salon.staff.some((st) => st.serviceIds.includes(id) && st.serviceIds.includes(a)));
+    setStep(hasAddOns ? 'addons' : 'staff');
+  };
   const staffName = (id: string) => salon.staff.find((s) => s.id === id)?.displayName ?? '';
 
   const back = () => {
     setNotice(null);
-    setStep(step === 'details' ? 'time' : step === 'time' ? 'staff' : 'service');
+    setStep(step === 'details' ? 'time' : step === 'time' ? 'staff' : step === 'staff' && offeredAddOns.length ? 'addons' : 'service');
   };
 
   return (
@@ -79,45 +93,73 @@ export function BookingFlow({ slug }: { slug: string }) {
         <section>
           <h2 className="h2">{t('online.chooseService')}</h2>
           {salon.categories.map((cat) => {
-            const services = salon.services.filter((s) => s.categoryId === cat.id);
+            const services = salon.services.filter((s) => s.categoryId === cat.id && !s.addOnOnly);
             if (!services.length) return null;
             return (
               <div key={cat.id} className="group">
                 <h3 className="group__title">{cat.name}</h3>
                 <ul className="list">
-                  {services.map((s) => {
-                    const on = selectedIds.includes(s.id);
-                    return (
-                      <li key={s.id}>
-                        <button className={`row row--select${on ? ' is-on' : ''}`} aria-pressed={on} onClick={() => toggle(s.id)}>
-                          <span className="tick" aria-hidden>{on ? '✓' : '+'}</span>
-                          <span className="row__main">
-                            <span className="row__title">{s.name}</span>
-                            {s.description && <span className="row__desc">{s.description}</span>}
-                            <span className="row__meta">
-                              {t('online.duration', { minutes: s.durationMinutes })}
-                              {s.prepayment.mode === 'full' && ` · ${t('online.prepayFull')}`}
-                              {s.prepayment.mode === 'deposit' && ` · ${t('online.depositOf', { amount: formatMoney(s.prepayment.amount as Money) })}`}
-                            </span>
-                          </span>
-                          <span className="row__price">{formatMoney(s.price as Money)}</span>
-                        </button>
-                      </li>
-                    );
-                  })}
+                  {services.map((s) => (
+                    <li key={s.id}>
+                      <button className="row row--select" onClick={() => chooseMain(s.id)}>
+                        <span className="row__main">
+                          <span className="row__title">{s.name}</span>
+                          {s.description && <span className="row__desc">{s.description}</span>}
+                          <ServiceMeta s={s} />
+                        </span>
+                        <span className="row__price">{formatMoney(s.price as Money)}</span>
+                        <span className="row__chevron" aria-hidden>›</span>
+                      </button>
+                    </li>
+                  ))}
                 </ul>
               </div>
             );
           })}
-          {chosen.length > 0 && (
-            <div className="cart" role="region" aria-label={t('online.yourSelection')}>
-              <div className="cart__text">
-                <strong>{t('online.selectedCount', { count: chosen.length })}</strong>
-                <span>{t('online.duration', { minutes: totalMinutes })} · {formatMoney(totalPrice)}</span>
-              </div>
-              <button className="btn btn--primary btn--lg" onClick={() => setStep('staff')}>{t('online.continue')}</button>
+        </section>
+      )}
+
+      {step === 'addons' && main && (
+        <section>
+          <BackLink onClick={back} />
+          <h2 className="h2">{t('online.addOnsTitle')}</h2>
+          <div className="chosen">
+            <span className="row__main">
+              <span className="chosen__label">{t('online.yourChoice')}</span>
+              <span className="row__title">{main.name}</span>
+              <ServiceMeta s={main} />
+            </span>
+            <span className="row__price">{formatMoney(main.price as Money)}</span>
+            <button className="link" onClick={() => { setMainId(null); setAddOnIds([]); setStep('service'); }}>{t('online.change')}</button>
+          </div>
+          <h3 className="group__title">{t('online.addOnsHint')}</h3>
+          <ul className="list">
+            {offeredAddOns.map((s) => {
+              const on = addOnIds.includes(s.id);
+              return (
+                <li key={s.id}>
+                  <button className={`row row--select${on ? ' is-on' : ''}`} aria-pressed={on} onClick={() => toggleAddOn(s.id)}>
+                    <span className="tick" aria-hidden>{on ? '✓' : '+'}</span>
+                    <span className="row__main">
+                      <span className="row__title">{s.name}</span>
+                      {s.description && <span className="row__desc">{s.description}</span>}
+                      <ServiceMeta s={s} />
+                    </span>
+                    <span className="row__price">+{formatMoney(s.price as Money)}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="cart" role="region" aria-label={t('online.yourSelection')}>
+            <div className="cart__text">
+              <strong>{chosen.map((s) => s.name).join(' + ')}</strong>
+              <span>{t('online.duration', { minutes: totalMinutes })} · {formatMoney(totalPrice)}</span>
             </div>
-          )}
+            <button className="btn btn--primary btn--lg" onClick={() => setStep('staff')}>
+              {addOnIds.length ? t('online.continue') : t('online.continueWithout')}
+            </button>
+          </div>
         </section>
       )}
 
@@ -192,7 +234,7 @@ export function BookingFlow({ slug }: { slug: string }) {
               </div>
             )}
           </div>
-          <button className="btn btn--lg btn--block" onClick={() => { setHold(null); setSelectedIds([]); setStep('service'); }}>
+          <button className="btn btn--lg btn--block" onClick={() => { setHold(null); setMainId(null); setAddOnIds([]); setStep('service'); }}>
             {t('online.bookAnother')}
           </button>
         </section>
@@ -405,5 +447,15 @@ function DetailsStep({ api, tz, services, hold, staffName, onBack, onExpired, on
         </button>
       </form>
     </section>
+  );
+}
+
+function ServiceMeta({ s }: { s: ServiceDto }) {
+  return (
+    <span className="row__meta">
+      {t('online.duration', { minutes: s.durationMinutes })}
+      {s.prepayment.mode === 'full' && ` · ${t('online.prepayFull')}`}
+      {s.prepayment.mode === 'deposit' && ` · ${t('online.depositOf', { amount: formatMoney(s.prepayment.amount as Money) })}`}
+    </span>
   );
 }

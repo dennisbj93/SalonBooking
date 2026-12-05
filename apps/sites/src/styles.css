@@ -79,3 +79,10 @@ body { background: var(--color-bg); font-size: 15px; }
 .card-pay__note { margin: 0; font-size: 12px; }
 .mono { font-variant-numeric: tabular-nums; letter-spacing: .04em; color: var(--color-ink); }
 .test-badge { font-size: 11px; font-weight: 600; background: var(--color-warning-soft); color: #7a5a1c; padding: 2px 8px; border-radius: 999px; }
+
+/* One main service first, then add-ons */
+.row__chevron { color: var(--color-ink-faint); font-size: 22px; line-height: 1; margin-left: -4px; }
+.chosen { display: flex; align-items: center; gap: var(--space-3); background: var(--color-surface); border: 1.5px solid var(--color-accent); border-radius: var(--radius-lg); padding: var(--space-4); margin-bottom: var(--space-5); }
+.chosen__label { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--color-accent); font-weight: 600; }
+.link { border: 0; background: none; color: var(--color-accent); font-weight: 600; padding: 6px 0 6px 6px; font-size: 14px; }
+.cart__text strong { overflow: hidden; text-overflow: ellipsis; }

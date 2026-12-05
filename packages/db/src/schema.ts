@@ -87,9 +87,22 @@ export const services = pgTable(
     prepaymentMode: text('prepayment_mode').$type<'none' | 'deposit' | 'full'>().notNull().default('none'),
     depositAmount: bigint('deposit_amount', { mode: 'number' }),
     depositPercentBp: integer('deposit_percent_bp'),
+    addOnOnly: boolean('add_on_only').notNull().default(false),
     version: integer('version').notNull().default(1),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
+);
+
+/** Which services may be added to a main service in online booking (0003). */
+export const serviceAddOns = pgTable(
+  'service_add_ons',
+  {
+    tenantId: tenantId(),
+    serviceId: uuid('service_id').notNull(),
+    addOnId: uuid('add_on_id').notNull(),
+    position: integer('position').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.serviceId, t.addOnId] })],
 );
 
 export const serviceSegments = pgTable(

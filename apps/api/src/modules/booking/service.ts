@@ -99,6 +99,7 @@ export function toServiceDto(s: Service): ServiceDto {
     durationMinutes: totalMinutes(def), activeMinutes: activeMinutes(def), segments: s.segments,
     onlineBookable: s.onlineBookable, color: s.color, comboPosition: s.comboPosition,
     prepayment: { mode: s.prepayment.mode, amount: prepaymentFor(s.price, s.prepayment) },
+    addOnIds: s.addOnIds, addOnOnly: s.addOnOnly,
   };
 }
 

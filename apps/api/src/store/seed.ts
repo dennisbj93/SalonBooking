@@ -49,7 +49,7 @@ export function createDemoStore(now: number = Date.now()): MemoryStore {
   const svc = (categoryId: string, name: string, price: number, color: string, segments: ServiceSegmentDef[], description: string | null = null): Service => {
     const s: Service = {
       tenantId: T, id: id('0b'), categoryId, name, description, price: kr(price), vatRateBp: 2500, onlineBookable: true, color, segments,
-      comboPosition: comboPositionOf[categoryId] ?? 50, prepayment: { mode: 'none' },
+      comboPosition: comboPositionOf[categoryId] ?? 50, prepayment: { mode: 'none' }, addOnIds: [], addOnOnly: false,
     };
     store.services.push(s);
     return s;
@@ -78,7 +78,19 @@ export function createDemoStore(now: number = Date.now()): MemoryStore {
   const vaskFoen = svc(styling, 'Vask og føn', 395, '#bfc8b5', [seg('Vask', 10, true, 'wash'), seg('Føn', 30, true, 'chair')]);
   const skaeg = svc(barber, 'Skægtrim', 225, '#9fb0a8', [seg('Skægtrim', 20, true, 'chair')]);
   const herreSkaeg = svc(barber, 'Herreklip og skæg', 545, '#93a59b', [seg('Klip og skæg', 45, true, 'chair')]);
-  svc(styling, 'Hårkur', 195, '#c9c2a8', [seg('Hårkur', 15, true, 'wash')], 'Plejende kur – godt sammen med klip eller farve.');
+  const kur = svc(styling, 'Hårkur', 195, '#c9c2a8', [seg('Hårkur', 15, true, 'wash')], 'Plejende kur – godt sammen med klip eller farve.');
+
+  // Online booking: one main service first, then what the salon offers as add-ons to it.
+  kur.addOnOnly = true;
+  dameklip.addOnIds = [kur.id, bundfarve.id];
+  herreklip.addOnIds = [skaeg.id, kur.id];
+  boerneklip.addOnIds = [];
+  farveKlip.addOnIds = [kur.id];
+  bundfarve.addOnIds = [dameklip.id, herreklip.id, kur.id];
+  striber.addOnIds = [dameklip.id, kur.id];
+  vaskFoen.addOnIds = [kur.id];
+  skaeg.addOnIds = [herreklip.id];
+  herreSkaeg.addOnIds = [kur.id];
 
   // Prepayment rules for online booking (long colour services protect against no-shows).
   farveKlip.prepayment = { mode: 'deposit', amount: kr(300) };

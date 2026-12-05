@@ -34,6 +34,10 @@ export const ServiceDto = z.object({
   comboPosition: z.number().int(),
   /** What an online client pays up front for this service (amount = resolved for its price). */
   prepayment: z.object({ mode: z.enum(['none', 'deposit', 'full']), amount: MoneyDto }),
+  /** Online booking: services that can be added once this one is chosen. */
+  addOnIds: z.array(uuid),
+  /** Online booking: only offered as an add-on, not as the first choice. */
+  addOnOnly: z.boolean(),
 });
 export type ServiceDto = z.infer<typeof ServiceDto>;
 
