@@ -1,4 +1,4 @@
-import type { PublicHoldDto, PublicSalonDto, SlotDto } from '@lightbooking/contracts';
+import type { PublicHoldDto, PublicSalonDto, SlotDto } from '@lightbook/contracts';
 
 export class PublicApiError extends Error {
   constructor(readonly status: number, readonly code: string) {

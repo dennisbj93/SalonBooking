@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator';
-import { AvailabilityQuery, PublicConfirmRequest, PublicHoldRequest, type PublicSalonDto } from '@lightbooking/contracts';
+import { AvailabilityQuery, PublicConfirmRequest, PublicHoldRequest, type PublicSalonDto } from '@lightbook/contracts';
 import { Hono } from 'hono';
 import type { AppEnv } from '../../env';
 import { idempotency } from '../../middleware/idempotency';

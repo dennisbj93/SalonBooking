@@ -1,6 +1,6 @@
-import type { PublicHoldDto, PublicSalonDto, ServiceDto, SlotDto } from '@lightbooking/contracts';
-import { formatMoney, type Money } from '@lightbooking/domain';
-import { t } from '@lightbooking/i18n';
+import type { PublicHoldDto, PublicSalonDto, ServiceDto, SlotDto } from '@lightbook/contracts';
+import { formatMoney, type Money } from '@lightbook/domain';
+import { t } from '@lightbook/i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { PublicApiError, publicApi } from './api';
 
@@ -156,7 +156,11 @@ export function BookingFlow({ slug }: { slug: string }) {
         </section>
       )}
 
-      <footer className="foot">{t('online.poweredBy')} · {t('app.demoBadge')}</footer>
+      <footer className="foot">
+        {t('online.poweredBy')}{' '}
+        <span className="wordmark" aria-label={t('app.name')}><b>{t('brand.light')}</b><span>{t('brand.book')}</span></span>
+        {' · '}{t('app.demoBadge')}
+      </footer>
     </div>
   );
 }

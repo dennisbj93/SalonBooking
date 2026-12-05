@@ -1,4 +1,4 @@
-# CLAUDE.md – lightbooking
+# CLAUDE.md – LightBook
 
 Dette dokument er den første fil, enhver udvikler eller AI-agent skal læse. Det beskriver hvad vi bygger, de bindende arkitekturbeslutninger og de regler, koden skal overholde. Det opdateres løbende, når en ADR ændres eller tilføjes.
 

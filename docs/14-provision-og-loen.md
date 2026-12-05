@@ -6,7 +6,7 @@ Status: **besluttet retning** (5. dec. 2026): systemet beregner provision og int
 
 Systemet **beregner provision og samler løngrundlaget** pr. medarbejder pr. lønperiode og **eksporterer det til salonens lønsystem**. Selve lønkørslen (A-skat, AM-bidrag, ATP, feriepenge, eIndkomst) foretages af lønsystemet. Det holder os ude af at blive lønudbyder og passer med det, saloner og bogholdere allerede bruger.
 
-## Hvorfor det hører hjemme i lightbooking
+## Hvorfor det hører hjemme i LightBook
 
 - Provisionen afhænger af data, kun vi har: hvem udførte hvilken ydelse, hvem solgte hvilket produkt, rabatter, refusioner og drikkepenge.
 - Medarbejdere vil se deres egen omsætning og forventede provision løbende – en stærk grund til at vælge systemet.

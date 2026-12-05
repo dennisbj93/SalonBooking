@@ -104,4 +104,4 @@
 .seg__divider span { display: block; padding: 2px 8px; font-size: 11px; color: var(--color-ink-muted); }
 .seg--compact .seg__body { padding: 3px 8px; }
 .seg__customer--inline { font-size: 12px; color: var(--color-ink); margin-left: 4px; }
-.product { font-family: var(--font-display); font-size: 13px; color: var(--color-ink-faint); padding: 0 var(--space-2); letter-spacing: .01em; }
+.product { font-size: 17px; padding: 0 var(--space-2); opacity: .8; }

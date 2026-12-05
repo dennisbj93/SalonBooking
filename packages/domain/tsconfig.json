@@ -1,1 +1,1 @@
-{ "extends": "@lightbooking/config/tsconfig.base.json", "include": ["src", "test"] }
+{ "extends": "@lightbook/config/tsconfig.base.json", "include": ["src", "test"] }

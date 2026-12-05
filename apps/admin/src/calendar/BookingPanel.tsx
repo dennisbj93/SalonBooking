@@ -1,6 +1,6 @@
-import type { BookingDto, CalendarDayDto } from '@lightbooking/contracts';
-import { formatMoney } from '@lightbooking/domain';
-import { t, type MessageKey } from '@lightbooking/i18n';
+import type { BookingDto, CalendarDayDto } from '@lightbook/contracts';
+import { formatMoney } from '@lightbook/domain';
+import { t, type MessageKey } from '@lightbook/i18n';
 import { useState } from 'react';
 import { Icon } from '../Icon';
 import { api } from '../lib/api';

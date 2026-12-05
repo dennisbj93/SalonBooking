@@ -1,6 +1,9 @@
 /** Danish (da-DK) – primary language. Keys are English, grouped by area. */
 export const da = {
-  'app.name': 'lightbooking',
+  'app.name': 'LightBook',
+  'brand.light': 'LIGHT',
+  'brand.book': 'BOOK',
+  'brand.tagline': 'Dit komplette bookingsystem',
   'app.demoBadge': 'Demo',
 
   'nav.calendar': 'Kalender',
@@ -93,7 +96,7 @@ export const da = {
   'online.step': 'Trin {step} af 4',
   'online.morning': 'Formiddag',
   'online.afternoon': 'Eftermiddag',
-  'online.poweredBy': 'Drevet af lightbooking',
+  'online.poweredBy': 'Drevet af',
 } as const;
 
 export type MessageKey = keyof typeof da;

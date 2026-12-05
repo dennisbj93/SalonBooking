@@ -1,4 +1,4 @@
-import type { ApiError, BookingDto, CalendarDayDto, CreateBookingRequest, MoveBookingRequest, SlotDto } from '@lightbooking/contracts';
+import type { ApiError, BookingDto, CalendarDayDto, CreateBookingRequest, MoveBookingRequest, SlotDto } from '@lightbook/contracts';
 
 export class ApiRequestError extends Error {
   constructor(readonly status: number, readonly body: ApiError) {

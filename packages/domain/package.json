@@ -1,5 +1,5 @@
 {
-  "name": "@lightbooking/domain",
+  "name": "@lightbook/domain",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -12,7 +12,7 @@
     "temporal-polyfill": "^0.3.0"
   },
   "devDependencies": {
-    "@lightbooking/config": "workspace:*",
+    "@lightbook/config": "workspace:*",
     "vitest": "^4.0.0"
   }
 }

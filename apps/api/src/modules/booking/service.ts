@@ -1,10 +1,10 @@
 import type {
   BookingDto, CalendarDayDto, ConflictReason, ServiceDto, SlotDto, StaffDto,
-} from '@lightbooking/contracts';
+} from '@lightbook/contracts';
 import {
   activeMinutes, addDays, findSlots, isoWeekday, localToEpoch, MINUTE, place, startOfLocalDay, totalMinutes,
   type Interval, type ResourceState, type ServiceDef, type StaffState,
-} from '@lightbooking/domain';
+} from '@lightbook/domain';
 import { uuidv7 } from '../../lib/ids';
 import { SlotTakenError, VersionConflictError, type MemoryStore } from '../../store/memory';
 import type { Booking, Location, Service, Staff } from '../../store/types';

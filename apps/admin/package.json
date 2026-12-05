@@ -1,5 +1,5 @@
 {
-  "name": "@lightbooking/admin",
+  "name": "@lightbook/admin",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -10,15 +10,15 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@lightbooking/contracts": "workspace:*",
-    "@lightbooking/domain": "workspace:*",
-    "@lightbooking/i18n": "workspace:*",
-    "@lightbooking/ui": "workspace:*",
+    "@lightbook/contracts": "workspace:*",
+    "@lightbook/domain": "workspace:*",
+    "@lightbook/i18n": "workspace:*",
+    "@lightbook/ui": "workspace:*",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
   "devDependencies": {
-    "@lightbooking/config": "workspace:*",
+    "@lightbook/config": "workspace:*",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.1.0",

@@ -1,4 +1,4 @@
-import { addDays, todayIn } from '@lightbooking/domain';
+import { addDays, todayIn } from '@lightbook/domain';
 import { beforeEach, describe, expect, it } from 'vitest';
 import app from '../src/index';
 import { resetStoreForTests } from '../src/middleware/context';

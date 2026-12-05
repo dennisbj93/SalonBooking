@@ -63,3 +63,4 @@ body { background: var(--color-bg); font-size: 15px; }
   .page { padding-top: var(--space-7); }
   .slots { grid-template-columns: repeat(5, 1fr); }
 }
+.foot .wordmark { color: var(--color-ink-muted); font-size: 12px; }

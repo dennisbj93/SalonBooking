@@ -42,3 +42,9 @@ textarea.input { height: auto; min-height: 72px; padding: var(--space-2) var(--s
 
 .muted { color: var(--color-ink-muted); }
 .faint { color: var(--color-ink-faint); }
+
+/* LightBook wordmark: heavy "LIGHT" + thin "BOOK" (see docs/brand/lightbook-logo.png) */
+.wordmark { font-family: 'Montserrat', var(--font-sans); letter-spacing: .04em; line-height: 1; white-space: nowrap; color: var(--color-ink); }
+.wordmark b { font-weight: 800; }
+.wordmark span { font-weight: 300; }
+.wordmark__tagline { display: block; font-family: var(--font-sans); font-size: .42em; letter-spacing: .22em; text-transform: uppercase; color: var(--color-ink-muted); margin-top: .5em; font-weight: 500; }

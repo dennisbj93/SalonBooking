@@ -1,4 +1,4 @@
-import { t, type MessageKey } from '@lightbooking/i18n';
+import { t, type MessageKey } from '@lightbook/i18n';
 import { CalendarPage } from './calendar/CalendarPage';
 import { Icon, type IconName } from './Icon';
 
@@ -45,7 +45,10 @@ export function App() {
               <div className="user__role">Ejer · <span className="demo-badge">{t('app.demoBadge')}</span></div>
             </div>
           </div>
-          <div className="product">{t('app.name')}</div>
+          <div className="product wordmark" aria-label={t('app.name')}>
+            <b>{t('brand.light')}</b><span>{t('brand.book')}</span>
+            <small className="wordmark__tagline">{t('brand.tagline')}</small>
+          </div>
         </div>
       </aside>
       <main className="main">

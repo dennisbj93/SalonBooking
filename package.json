@@ -1,5 +1,5 @@
 {
-  "name": "lightbooking",
+  "name": "lightbook",
   "private": true,
   "packageManager": "pnpm@10.28.0",
   "engines": { "node": ">=22" },

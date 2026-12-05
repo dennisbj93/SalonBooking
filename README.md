@@ -1,4 +1,6 @@
-# lightbooking
+# LightBook
+
+![LightBook – dit komplette bookingsystem](docs/brand/lightbook-logo.png)
 
 Multi-tenant SaaS-platform til frisør- og behandlingsbranchen, bygget på Cloudflare Workers.
 

@@ -1,4 +1,4 @@
-# Dokumentation – lightbooking
+# Dokumentation – LightBook
 
 Status: **Udkast v0.1 (4. december 2026)** – til gennemsyn hos produktejeren før kodning starter.
 
