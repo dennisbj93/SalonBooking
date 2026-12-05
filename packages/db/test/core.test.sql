@@ -70,7 +70,7 @@ do $$ begin
   -- Processing time (no staff_id) in the same interval is allowed, on another chair-less row.
   insert into booking_segments (tenant_id, id, booking_id, location_id, position, label, staff_id, during, status)
     values (app.current_tenant(), gen_random_uuid(), '70000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001',
-            2, 'Virketid', null, '[2026-12-07 10:15+01, 2026-12-07 10:45+01)', 'booked');
+            2, 'Trækketid', null, '[2026-12-07 10:15+01, 2026-12-07 10:45+01)', 'booked');
   -- A cancelled segment no longer blocks.
   update booking_segments set status = 'cancelled' where id = '80000000-0000-0000-0000-000000000001';
   insert into booking_segments (tenant_id, id, booking_id, location_id, position, label, staff_id, during, status)

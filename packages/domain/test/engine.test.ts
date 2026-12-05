@@ -12,7 +12,7 @@ const colourAndCut: ServiceDef = {
   id: 'colour',
   segments: [
     { label: 'Påføring af farve', minutes: 30, blocksStaff: true, resourceType: 'chair' },
-    { label: 'Virketid', minutes: 40, blocksStaff: false, resourceType: 'chair' },
+    { label: 'Trækketid', minutes: 40, blocksStaff: false, resourceType: 'chair' },
     { label: 'Udskylning', minutes: 15, blocksStaff: true, resourceType: 'wash' },
     { label: 'Klipning', minutes: 30, blocksStaff: true, resourceType: 'chair' },
   ],

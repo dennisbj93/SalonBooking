@@ -190,7 +190,7 @@ function TimeStep({ api, tz, service, staffId, onBack, onHeld, onTaken }: TimeSt
   const [autoAdvanced, setAutoAdvanced] = useState(false);
   useEffect(() => {
     if (autoAdvanced || slots === null) return;
-    if (slots.length === 0 && days.indexOf(date) < 6) setDate(days[days.indexOf(date) + 1]!);
+    if (slots.length === 0 && days.indexOf(date) < 13) setDate(days[days.indexOf(date) + 1]!);
     else setAutoAdvanced(true);
   }, [slots, autoAdvanced, date, days]);
 

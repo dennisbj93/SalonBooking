@@ -3,7 +3,7 @@ import { anyOverlap, covers, normalize, subtractIntervals, type Interval } from 
 
 /**
  * A service consists of ordered segments. Each segment says what it occupies:
- * - the staff member (active time) or not (processing time, "virketid"),
+ * - the staff member (active time) or not (processing time, "trækketid"),
  * - optionally a resource of a given type (chair, wash basin, climazone …),
  * - the client is always occupied.
  */

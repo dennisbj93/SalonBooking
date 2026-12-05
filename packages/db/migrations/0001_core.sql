@@ -113,7 +113,7 @@ create table service_segments (
   position       int  not null,
   label          text not null,
   minutes        int  not null check (minutes > 0),
-  blocks_staff   boolean not null,      -- false = processing time ("virketid")
+  blocks_staff   boolean not null,      -- false = processing time ("trækketid")
   resource_type  text,
   primary key (tenant_id, service_id, position),
   foreign key (tenant_id, service_id) references services(tenant_id, id)

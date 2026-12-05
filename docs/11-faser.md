@@ -21,7 +21,7 @@ Ingen synlige features for kunder, men alt det, der er dyrt at ændre senere.
 Det, en salon skal bruge for at skifte fra sit nuværende system:
 
 - Lokationer, medarbejdere, arbejdstider, fravær/ferie, ressourcer.
-- Ydelser med segmenter (aktiv tid/virketid), kompetencer, pris/tid pr. medarbejder.
+- Ydelser med segmenter (aktiv tid/trækketid), kompetencer, pris/tid pr. medarbejder.
 - **Kalender** med dag/uge-visning, flere medarbejdere, drag-and-drop, realtid.
 - **Bookingmotor** med exclusion constraints, holds og onlinebooking (hostet side + widget).
 - Kunder/CRM: kartotek, historik, noter, samtykker, import fra CSV (vigtigt for skift fra konkurrent).

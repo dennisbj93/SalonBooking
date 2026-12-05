@@ -8,8 +8,8 @@ Bookingmotoren er produktets vigtigste differentiering. Den skal være korrekt (
   - `staff`: medarbejderen er optaget (aktiv tid).
   - `resource`: en ressource af en bestemt type er optaget (fx en vask, en klimazone, et behandlingsrum).
   - `client`: kunden er optaget (altid sand – kunden kan ikke være to steder).
-- **Virketid** er et segment, hvor `staff = false`. Medarbejderen er ledig for andre, men kunden (og evt. en stol) er stadig optaget.
-- **Fleksibel virketid** (valgfrit pr. segment): min/max-varighed, fx 35–50 min., så motoren kan forskyde næste aktive segment for at passe en anden kunde ind. Første version: fast varighed; fleksibilitet kommer i fase 2.
+- **Trækketid** er et segment, hvor `staff = false`. Medarbejderen er ledig for andre, men kunden (og evt. en stol) er stadig optaget.
+- **Fleksibel trækketid** (valgfrit pr. segment): min/max-varighed, fx 35–50 min., så motoren kan forskyde næste aktive segment for at passe en anden kunde ind. Første version: fast varighed; fleksibilitet kommer i fase 2.
 - **Kompetence**: hvilke medarbejdere må udføre hvilke ydelser (og evt. egen varighed og pris pr. medarbejder, fx elev vs. senior).
 - **Ressourcer**: fysiske enheder pr. lokation med type og kapacitet.
 - **Tilgængelighed**: arbejdstider (gentagne skemaer pr. lokation) minus undtagelser (ferie, sygdom, kursus) minus åbningstider/lukkedage minus eksisterende optagethed.
@@ -19,7 +19,7 @@ Bookingmotoren er produktets vigtigste differentiering. Den skal være korrekt (
 | # | Segment | Varighed | Medarbejder | Kunde | Ressource |
 |---|---|---|---|---|---|
 | 1 | Påføring af farve | 30 | optaget | optaget | stol |
-| 2 | Virketid | 40 | **ledig** | optaget | stol (eller venteområde) |
+| 2 | Trækketid | 40 | **ledig** | optaget | stol (eller venteområde) |
 | 3 | Udskylning | 15 | optaget | optaget | vask |
 | 4 | Klipning | 30 | optaget | optaget | stol |
 
@@ -61,7 +61,7 @@ Algoritmen ligger i `packages/domain/booking` og er ren TypeScript uden I/O:
 2. **Hent** (én forespørgsel pr. dag-interval): skemaer, undtagelser, åbningstider, eksisterende optagne intervaller pr. medarbejder og ressource, aktive holds.
 3. **Byg ledighedsintervaller** pr. medarbejder og pr. ressource som sorterede intervallister (interval-aritmetik: forening, snit, differens).
 4. **Kandidat-starttider** i lokationens tidsraster (fx hvert 5. eller 15. minut, konfigurerbart), kun hvor første segment kan begynde.
-5. **For hver kandidat** placeres segmenterne sekventielt. Segmenter, der optager medarbejderen, skal ligge i medarbejderens ledige tid; segmenter, der kræver en ressource, får tildelt den første ledige ressource af den type. Virketid tjekkes kun mod ressourcer og kunde.
+5. **For hver kandidat** placeres segmenterne sekventielt. Segmenter, der optager medarbejderen, skal ligge i medarbejderens ledige tid; segmenter, der kræver en ressource, får tildelt den første ledige ressource af den type. Trækketid tjekkes kun mod ressourcer og kunde.
 6. **Rangering** (onlinebooking): foretrukken medarbejder, minimering af huller i medarbejderens dag ("smart gap filling" – en konkurrencefordel), jævn fordeling.
 7. **Output:** liste af tider med en konkret, men ubindende, tildeling af medarbejder og ressourcer.
 

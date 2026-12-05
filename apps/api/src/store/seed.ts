@@ -52,19 +52,19 @@ export function createDemoStore(now: number = Date.now()): MemoryStore {
   const boerneklip = svc(klip, 'Børneklip (under 12 år)', 295, '#b9c2cc', [seg('Børneklip', 30, true, 'chair')]);
   const farveKlip = svc(farve, 'Farve og klip', 1495, '#b79fae', [
     seg('Påføring af farve', 30, true, 'chair'),
-    seg('Virketid', 40, false, 'chair'),
+    seg('Trækketid', 40, false, 'chair'),
     seg('Udskylning', 15, true, 'wash'),
     seg('Klip og føn', 30, true, 'chair'),
-  ], 'Helfarve med klip. Medarbejderen kan tage andre kunder i virketiden.');
+  ], 'Helfarve med klip. Medarbejderen kan tage andre kunder i trækketiden.');
   const bundfarve = svc(farve, 'Bundfarve', 895, '#c4a7a0', [
     seg('Påføring af bundfarve', 25, true, 'chair'),
-    seg('Virketid', 35, false, 'chair'),
+    seg('Trækketid', 35, false, 'chair'),
     seg('Udskylning', 15, true, 'wash'),
     seg('Føn', 15, true, 'chair'),
   ]);
   const striber = svc(farve, 'Striber i folie', 1895, '#d3b58f', [
     seg('Folier', 60, true, 'chair'),
-    seg('Virketid', 35, false, 'chair'),
+    seg('Trækketid', 35, false, 'chair'),
     seg('Udskylning og toning', 20, true, 'wash'),
     seg('Føn og styling', 20, true, 'chair'),
   ]);
@@ -109,7 +109,7 @@ function seedBookings(store: MemoryStore, now: number, s: Record<string, Service
 
   for (let d = -1; d < 14; d++) {
     const date = addDays(today, d);
-    const density = d <= 1 ? 0.85 : d < 5 ? 0.5 : 0.3;
+    const density = d <= 1 ? 0.8 : d < 5 ? 0.4 : 0.3;
     for (const member of store.staffOf(DEMO_TENANT_ID)) {
       const h = member.schedule[isoWeekday(date)];
       if (!h) continue;

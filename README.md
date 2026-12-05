@@ -10,10 +10,10 @@ Et klikbart udkast af salon-kernen ovenpå arkitekturplanen:
 
 | Del | Hvad virker | Hvor |
 |---|---|---|
-| Bookingmotor | Ydelser med segmenter (aktiv tid / virketid), ressourcer (stol, vask), søgning efter ledige tider, "smart gap filling", forklaring af hvorfor en tid ikke er ledig, sommertid | `packages/domain` |
+| Bookingmotor | Ydelser med segmenter (aktiv tid / trækketid), ressourcer (stol, vask), søgning efter ledige tider, "smart gap filling", forklaring af hvorfor en tid ikke er ledig, sommertid | `packages/domain` |
 | Database | Postgres-skema med `tenant_id`, Row Level Security på alle tenant-tabeller, exclusion constraints mod dobbeltbooking, `withTenant()` | `packages/db` |
 | API | Hono på Workers: kalender, ledige tider, opret/flyt/aflys booking, offentlig booking med 7-minutters hold, Idempotency-Key, outbox og audit log | `apps/api` |
-| Admin | Dagskalender pr. medarbejder, virketid vist som smal skraveret stribe så andre kunder kan ligge ved siden af, træk-og-slip med optimistisk UI og forklaring ved afvisning, ny booking, bookingdetaljer | `apps/admin` |
+| Admin | Dagskalender pr. medarbejder, trækketid vist som smal skraveret stribe så andre kunder kan ligge ved siden af, træk-og-slip med optimistisk UI og forklaring ved afvisning, ny booking, bookingdetaljer | `apps/admin` |
 | Onlinebooking | Mobile-first flow i 4 trin: behandling → frisør (eller "første ledige") → tid → oplysninger med samtykker → bekræftelse | `apps/sites` |
 
 ![Kalender](docs/udkast/admin-kalender.png)
