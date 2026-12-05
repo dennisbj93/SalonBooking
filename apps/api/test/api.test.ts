@@ -262,4 +262,47 @@ describe('kasse and bookkeeping', () => {
       json({ payments: [{ method: 'terminal_card', amount: price - 30_000 }], terminalId: x.id }))));
     expect(results.map((r: Response) => r.status).sort()).toEqual([202, 409]);
   });
+
+  it('credits part of a sale back to the card and reverses revenue and VAT', async () => {
+    const { bookingId, price } = await bookOnlineWithDeposit();
+    const terminalId = ((await (await app.request('/api/v1/terminals')).json()) as any).terminals[0].id;
+    const { attempt } = (await (await app.request(`/api/v1/bookings/${bookingId}/checkout`,
+      json({ payments: [{ method: 'terminal_card', amount: price - 30_000 }], terminalId }))).json()) as any;
+    await app.request(`/api/v1/terminal-attempts/${attempt.id}/test-event`, json({ outcome: 'authorised' }));
+    const sale = (await dayReport()).sales.find((s: any) => s.bookingId === bookingId && s.kind === 'sale');
+
+    const res = await app.request(`/api/v1/sales/${sale.id}/credit`, json({ lines: [0] }));
+    expect(res.status).toBe(201);
+    const credit = (await res.json()) as any;
+    expect(credit.kind).toBe('credit_note');
+    expect(credit.creditOfNumber).toBe(sale.number);
+    // Back the way it came: the card part first, the rest to the online deposit.
+    expect(credit.payments.map((p: any) => [p.method, p.kind, p.amount.amount])).toEqual([
+      ['terminal_card', 'refund', price - 30_000], ['online_card', 'refund', 30_000],
+    ]);
+    const again = await app.request(`/api/v1/sales/${sale.id}/credit`, json({ lines: [0] }));
+    expect(again.status).toBe(409);
+
+    const report = await dayReport();
+    const entry = report.journal.find((e: any) => e.kind === 'credit_note' && e.bookingId === bookingId);
+    const lines = Object.fromEntries(entry.lines.map((l: any) => [l.account, l.debit.amount - l.credit.amount]));
+    expect(lines).toEqual({ sales_services: price - price / 5, output_vat: price / 5, terminal_receivable: -(price - 30_000), online_receivable: -30_000 });
+    expect(report.journal.flatMap((e: any) => e.lines).reduce((a: number, l: any) => a + l.debit.amount - l.credit.amount, 0)).toBe(0);
+  });
+
+  it('keeps a deposit as a no-show fee, or refunds it when the salon cancels', async () => {
+    const first = await bookOnlineWithDeposit();
+    const fee = (await (await app.request(`/api/v1/bookings/${first.bookingId}/no-show`, json({ keepDeposit: true }))).json()) as any;
+    expect(fee.fee.total.amount).toBe(30_000);
+    const accounts = (await dayReport()).accounts;
+    const prepay = accounts.find((a: any) => a.code === 'customer_prepayments').balance.amount;
+
+    const second = await bookOnlineWithDeposit();
+    const cancel = await app.request(`/api/v1/bookings/${second.bookingId}/cancel`, { method: 'POST', headers: { 'idempotency-key': key() } });
+    expect(cancel.status).toBe(200);
+    const report = await dayReport();
+    expect(report.journal.some((e: any) => e.kind === 'refund' && e.bookingId === second.bookingId)).toBe(true);
+    // The second deposit came in and went out again: the liability is where it was.
+    expect(report.accounts.find((a: any) => a.code === 'customer_prepayments').balance.amount).toBe(prepay);
+  });
 });

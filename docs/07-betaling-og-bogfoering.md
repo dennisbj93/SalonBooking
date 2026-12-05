@@ -18,7 +18,9 @@ Udkastet har en første, kørende version af kæden *betaling → postering → 
 - **Bogføring i samme øjeblik som betalingen.** Et depositum online bogføres som *Dr. tilgodehavende online / Kr. forudbetalinger fra kunder* (gæld). Ved salget flyttes depositummet fra gælden ind i salget, hver betaling debiterer sin beholdningskonto, og der krediteres salg af ydelser, udgående moms (pr. momssats) og drikkepenge (gæld til medarbejdere, ikke omsætning). En udbetaling fra indløseren (eller kontanter indsat i banken) tømmer beholdningskontoen: *Dr. bank + Dr. gebyr / Kr. beholdningskonto*.
 - **Terminalflow.** Kassen sender beløbet til en bestemt terminal (`POST /api/v1/bookings/:id/checkout` → 202 og et betalingsforsøg i status `sent_to_terminal`). Intet bogføres, før terminalen melder tilbage. Godkendt → salg, betalinger, postering og status "gennemført" i én enhed. Afvist eller annulleret → intet bogføres, og man kan prøve igen. Højst ét aktivt forsøg pr. terminal og pr. booking. Delbetaling (fx kontant + resten på kort) afsluttes samlet, når terminalen har godkendt. Kontant kan overstige beløbet; forskellen er byttepenge og bogføres ikke.
 - **Database** (`0002_payments_accounting.sql`): `sales`, `sale_lines`, `payments`, `terminal_attempts`, `settlements`, `journal_entries`, `journal_lines`. En udskudt constraint-trigger afviser enhver postering, der ikke balancerer; journal og salg er append-only for app-rollen; partielle unikke indeks sikrer ét aktivt terminalforsøg pr. terminal og pr. booking.
-- **Forenklet:** terminalen og onlinebetalingen er testudbydere (en "testterminal" i admin simulerer den fysiske NFC-terminal). Gebyrer ved simuleret udbetaling er eksempler. Eksport til e-conomic/Dinero/Billy er kun en outbox-besked (`accounting.journal_entry_posted`). Refusion/kreditnota, kasseoptælling (Z-rapport) og gavekort mangler.
+- **Kreditering og refusion.** Et salg ændres aldrig. En kreditnota (eget kvitteringsnummer, reference til originalen, linjevis – hver linje kan kun krediteres én gang, håndhævet i databasen) modposterer salg og moms pr. momssats. Pengene går som standard samme vej tilbage, som de kom (kort/MobilePay via udbyderen med reference til den oprindelige betaling, kontant fra kassen); personalet kan vælge kontant. Refusioner trækkes fra beholdningskontoen og modregnes i næste udbetaling.
+- **Udeblivelse og aflysning.** Ved udeblivelse kan et betalt depositum beholdes som udeblivelsesgebyr (gælden bliver til omsætning + moms) eller refunderes. Aflyser salonen, refunderes depositummet automatisk. Et solgt besøg kan ikke aflyses, kun krediteres.
+- **Forenklet:** terminalen og onlinebetalingen er testudbydere (en "testterminal" i admin simulerer den fysiske NFC-terminal). Gebyrer ved simuleret udbetaling er eksempler. Eksport til e-conomic/Dinero/Billy er kun en outbox-besked (`accounting.journal_entry_posted`). Kasseoptælling (Z-rapport), regler for kundens egen aflysning, tilbageførsler (chargebacks) og gavekort mangler.
 
 ## Del 1: Betalinger
 
@@ -123,10 +125,13 @@ Salonen (eller dens bogholder) mapper interne konti til økonomisystemets konti 
 
 ### Bogføringsniveau
 
-- **Standard: dagsopgørelse pr. lokation** (Z-rapport) som ét bilag, med PDF-specifikation vedhæftet (alle salg, betalingsmetoder, moms, kassedifference).
+Besluttet af produktejeren (5/12-2026): **bogføringen skal registreres med det samme**, når en betaling sker – også i salonens økonomisystem.
+
+- **Standard: ét bilag pr. hændelse** (betaling/salg, kreditnota, refusion, udbetaling). Posteringen skrives i vores journal i samme transaktion som betalingen, og en outbox-besked sender bilaget til økonomisystemet via en Queue-consumer, typisk få sekunder efter. Kassen venter aldrig på økonomisystemet; er det nede, sendes bilaget, når det er oppe igen, uden dobbeltbogføring (se garantierne nedenfor).
+- **Valgfrit pr. salon: dagsopgørelse** (Z-rapport) som ét bilag pr. lokation pr. dag med PDF-specifikation, for bogholdere der foretrækker færre bilag.
 - **Fakturaer** (B2B, gavekort til virksomheder, webshop med faktura): som selvstændige bilag/fakturaer.
 - **PSP-afregninger og gebyrer:** ét bilag pr. udbetaling.
-- Option: ét bilag pr. salg (for saloner, hvis revisor ønsker det).
+- e-conomic: bilag pr. hændelse kræver en dedikeret kassekladde, der bogføres efter hver indsættelse (book-endpointet bogfører hele kladden). Dinero: ét manuelt bilag pr. hændelse, oprettet og bogført i to kald.
 
 ### Økonomisystemer – research
 

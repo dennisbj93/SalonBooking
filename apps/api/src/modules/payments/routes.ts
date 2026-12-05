@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator';
-import { CheckoutRequest, isoDate, SettleRequest, TerminalEventRequest } from '@lightbook/contracts';
+import { CheckoutRequest, CreditRequest, isoDate, NoShowRequest, SettleRequest, TerminalEventRequest } from '@lightbook/contracts';
 import { addDays, money, startOfLocalDay } from '@lightbook/domain';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -74,4 +74,23 @@ paymentRoutes.post('/accounting/settlements', tenantScope, zValidator('json', Se
   const res = pay.settle(ctx, c.req.valid('json').method);
   if (!res.ok) return c.json(...fail(res));
   return c.json({ id: res.value.id, gross: res.value.gross, fee: res.value.fee }, 201);
+});
+
+paymentRoutes.post('/sales/:id/credit', tenantScope, zValidator('json', CreditRequest), (c) => {
+  const ctx = ctxOf(c);
+  const body = c.req.valid('json');
+  const res = pay.creditSale(ctx, c.req.param('id'), {
+    lines: body.lines, refunds: body.refunds?.map((r) => ({ method: r.method, amount: money(r.amount) })),
+  });
+  if (!res.ok) return c.json(...fail(res));
+  return c.json(pay.toSaleDto(ctx, res.value), 201);
+});
+
+paymentRoutes.post('/bookings/:id/no-show', tenantScope, zValidator('json', NoShowRequest), (c) => {
+  const ctx = ctxOf(c);
+  const booking = ctx.store.booking(ctx.tenantId, c.req.param('id'));
+  if (!booking) return c.json({ error: 'booking_not_found' }, 404);
+  const res = pay.markNoShow(ctx, booking, c.req.valid('json'));
+  if (!res.ok) return c.json(...fail(res));
+  return c.json({ fee: res.value ? pay.toSaleDto(ctx, res.value) : null });
 });

@@ -6,7 +6,7 @@ import {
   type Interval, type ResourceState, type ServiceDef, type StaffState,
 } from '@lightbook/domain';
 import { uuidv7 } from '../../lib/ids';
-import { recordOnlinePrepayment } from '../payments/service';
+import { recordOnlinePrepayment, refundDeposits } from '../payments/service';
 import { SlotTakenError, VersionConflictError, type MemoryStore } from '../../store/memory';
 import type { Booking, Location, Service, Staff } from '../../store/types';
 
@@ -128,7 +128,10 @@ export function toBookingDto(ctx: Ctx, b: Booking): BookingDto {
 export function calendarDay(ctx: Ctx, date: string): CalendarDayDto {
   const location = primaryLocation(ctx);
   const opening = openingFor(location, date);
-  const { bookings } = dayState(ctx, location, date);
+  // The calendar also shows no-shows (greyed out, time is free again); cancelled bookings are hidden.
+  const bookings = ctx.store
+    .bookingsBetween(ctx.tenantId, location.id, startOfLocalDay(date, location.timeZone), startOfLocalDay(addDays(date, 1), location.timeZone), ctx.now, true)
+    .filter((b) => b.status !== 'cancelled');
   const services = ctx.store.servicesOf(ctx.tenantId);
   return {
     date,
@@ -295,7 +298,12 @@ export function moveBooking(ctx: Ctx, id: string, req: { staffId: string; start:
 export function cancelBooking(ctx: Ctx, id: string): Result<Booking> {
   const current = ctx.store.booking(ctx.tenantId, id);
   if (!current) return { ok: false, status: 404, error: 'not_found' };
+  // A sold visit is never cancelled; it is credited (append-only, rule 7).
+  if (current.status === 'completed' || current.status === 'no_show') return { ok: false, status: 409, error: 'booking_closed' };
   const before = structuredClone(current);
+  // Cancelled by the salon: any deposit is paid back. (Customer cancellation rules come with the policy settings.)
+  const refunded = refundDeposits(ctx, current);
+  if (!refunded.ok) return { ok: false, status: 422, error: refunded.error };
   const next: Booking = { ...current, status: 'cancelled', version: current.version + 1 };
   ctx.store.commitBooking(next, ctx.now);
   enqueue(ctx, 'notifications.booking_cancelled', { bookingId: id });

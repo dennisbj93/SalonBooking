@@ -274,3 +274,42 @@ a.nav__item { text-decoration: none; color: inherit; }
 }
 .nowrap { white-space: nowrap; }
 .table .right .link-btn { white-space: nowrap; font-size: 13px; }
+
+/* ---------- Sales list, credit, no-show ---------- */
+.pos { position: relative; }
+.sales { list-style: none; margin: 0; padding: 0; }
+.sale { display: grid; grid-template-columns: 44px 48px 1fr auto auto; gap: 10px; align-items: center; padding: 10px 4px; border-bottom: 1px solid var(--color-border); font-size: 13px; }
+.sale__no { color: var(--color-ink-faint); font-variant-numeric: tabular-nums; }
+.sale__main { display: flex; flex-direction: column; min-width: 0; }
+.sale__main small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sale__amount { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.sale__action { min-width: 90px; text-align: right; }
+.sale--credit .sale__amount { color: var(--color-danger); }
+.check-list { display: flex; flex-direction: column; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.check-row { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--color-border); font-size: 14px; }
+.check-row:last-child { border-bottom: 0; }
+.check-row.is-done { color: var(--color-ink-faint); }
+.noshow { padding: 0 var(--space-5) var(--space-4); }
+.noshow p { margin: 0 0 10px; }
+.noshow__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.panel__foot { flex-wrap: wrap; }
+@media (max-width: 700px) {
+  .sale { grid-template-columns: 36px 1fr auto; grid-template-areas: 'no main amount' 'no main action'; row-gap: 2px; }
+  .sale__no { grid-area: no; }
+  .sale__time { display: none; }
+  .sale__main { grid-area: main; }
+  .sale__amount { grid-area: amount; }
+  .sale__action { grid-area: action; min-width: 0; }
+  .noshow { padding: 0 16px 12px; }
+  .panel__foot .btn { flex: 1 1 30%; }
+}
+.seg--noshow { opacity: .45; filter: grayscale(.6); }
+.seg--noshow .seg__customer { text-decoration: line-through; }
+.pos > .panel { position: fixed; top: 0; bottom: 0; right: 0; }
+.sales { max-height: 440px; overflow: auto; }
+.sale__action { display: flex; gap: 8px; justify-content: flex-end; align-items: center; min-width: 190px; }
+@media (max-width: 700px) {
+  .pos > .panel { left: 0; bottom: calc(58px + env(safe-area-inset-bottom)); }
+  .sale__action { min-width: 0; }
+}
+.noshow .panel__section { margin-left: 0; margin-right: 0; }

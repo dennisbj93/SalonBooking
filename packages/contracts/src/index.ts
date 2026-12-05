@@ -235,9 +235,10 @@ export interface TerminalDto { id: string; name: string; provider: string; curre
 
 export interface SaleDto {
   id: string; number: number; at: string; bookingId: string | null; customer: string | null;
+  kind: 'sale' | 'credit_note'; creditOfNumber: number | null; creditedLines: number[];
   total: MoneyDto; tip: MoneyDto; appliedPrepayment: MoneyDto; change: MoneyDto;
   lines: Array<{ name: string; gross: MoneyDto }>;
-  payments: Array<{ method: PaymentMethodId; amount: MoneyDto; at: string }>;
+  payments: Array<{ method: PaymentMethodId; kind: 'payment' | 'refund'; amount: MoneyDto; at: string }>;
 }
 
 export type CheckoutResponse =
@@ -254,7 +255,15 @@ export interface DayReportDto {
   }>;
   accounts: Array<{ code: string; name: string; kind: 'asset' | 'liability' | 'revenue' | 'expense'; holding: boolean; balance: MoneyDto }>;
   journal: Array<{
-    id: string; number: number; at: string; kind: 'prepayment' | 'sale' | 'settlement'; text: string; bookingId: string | null;
+    id: string; number: number; at: string; kind: 'prepayment' | 'sale' | 'credit_note' | 'refund' | 'settlement'; text: string; bookingId: string | null;
     lines: Array<{ account: string; accountName: string; debit: MoneyDto; credit: MoneyDto }>;
   }>;
 }
+
+export const CreditRequest = z.object({
+  lines: z.array(z.number().int().min(0)).min(1),
+  /** Omit to refund the way the customer paid. Amounts in øre. */
+  refunds: z.array(z.object({ method: PaymentMethodId, amount: z.number().int().positive() })).max(5).optional(),
+});
+export type CreditRequest = z.infer<typeof CreditRequest>;
+export const NoShowRequest = z.object({ keepDeposit: z.boolean() });

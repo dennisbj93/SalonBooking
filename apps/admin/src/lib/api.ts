@@ -1,5 +1,5 @@
 import type {
-  ApiError, BookingDto, CalendarDayDto, CheckoutRequest, CheckoutResponse, CreateBookingRequest, DayReportDto, MoveBookingRequest,
+  ApiError, BookingDto, CalendarDayDto, CheckoutRequest, CheckoutResponse, CreditRequest, SaleDto, CreateBookingRequest, DayReportDto, MoveBookingRequest,
   PaymentMethodId, SlotDto, TerminalAttemptDto, TerminalDto,
 } from '@lightbook/contracts';
 
@@ -41,6 +41,10 @@ export const api = {
   /** Demo only: the simulated terminal reports the customer's tap. */
   terminalEvent: (id: string, outcome: 'authorised' | 'declined') =>
     request<TerminalAttemptDto>(`/api/v1/terminal-attempts/${id}/test-event`, { method: 'POST', body: JSON.stringify({ outcome }) }),
+  credit: (saleId: string, body: CreditRequest) =>
+    request<SaleDto>(`/api/v1/sales/${saleId}/credit`, { method: 'POST', body: JSON.stringify(body), idempotent: true }),
+  noShow: (bookingId: string, keepDeposit: boolean) =>
+    request<{ fee: SaleDto | null }>(`/api/v1/bookings/${bookingId}/no-show`, { method: 'POST', body: JSON.stringify({ keepDeposit }), idempotent: true }),
   dayReport: (date: string) => request<DayReportDto>(`/api/v1/accounting/day?date=${date}`),
   settle: (method: PaymentMethodId) =>
     request<{ id: string; gross: { amount: number; currency: string }; fee: { amount: number; currency: string } }>(

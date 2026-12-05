@@ -45,22 +45,28 @@ export interface AuditEntry {
 
 /** A payment from a customer. Holding account follows from the method (PAYMENT_METHODS). */
 export interface Payment {
-  tenantId: string; id: string; method: PaymentMethod; amount: Money; status: 'captured';
+  /** A refund is money going back to the customer; amount is always positive. */
+  tenantId: string; id: string; kind: 'payment' | 'refund'; refundOf: string | null;
+  method: PaymentMethod; amount: Money; status: 'captured';
   bookingId: string | null; saleId: string | null; providerRef: string | null;
   /** Set when a payout/bank deposit has emptied this payment from its holding account. */
   settlementId: string | null; at: number;
 }
-export interface SaleLine { serviceId: string; name: string; gross: Money; vatRateBp: number }
+export interface SaleLine { serviceId: string | null; name: string; gross: Money; vatRateBp: number }
 export interface Sale {
   tenantId: string; id: string; number: number; bookingId: string | null; customerId: string | null;
   lines: SaleLine[]; total: Money; tip: Money; appliedPrepayment: Money; change: Money; at: number; actor: string;
+  /** A credit note is a negative sale that refers to the original; the original is never changed. */
+  kind: 'sale' | 'credit_note'; creditOf: string | null;
+  /** On a credit note: which lines (positions) of the original it credits. */
+  creditsLines: number[];
 }
 export interface Settlement {
   tenantId: string; id: string; method: PaymentMethod; gross: Money; fee: Money; paymentIds: string[]; at: number;
 }
 /** Append-only, balanced (debit = credit), sequential number per tenant. */
 export interface JournalEntry {
-  tenantId: string; id: string; number: number; at: number; kind: 'prepayment' | 'sale' | 'settlement'; text: string;
+  tenantId: string; id: string; number: number; at: number; kind: 'prepayment' | 'sale' | 'credit_note' | 'refund' | 'settlement'; text: string;
   lines: JournalLine[]; source: { type: 'payment' | 'sale' | 'settlement'; id: string }; bookingId: string | null;
 }
 /** A physical card/NFC terminal at a location (production: registered with the provider). */

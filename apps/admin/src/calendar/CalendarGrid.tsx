@@ -270,6 +270,7 @@ function BookingBlock({ booking, services, tz, y, nested, selected, dragging, on
           selected ? 'is-selected' : '',
           dragging ? 'is-dragging' : '',
           booking.status === 'held' ? 'seg--held' : '',
+          booking.status === 'no_show' ? 'seg--noshow' : '',
           compact ? 'seg--compact' : '',
         ].join(' ');
         const title = group

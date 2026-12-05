@@ -57,7 +57,7 @@ export interface JournalLine {
 }
 
 export interface JournalDraft {
-  kind: 'prepayment' | 'sale' | 'settlement';
+  kind: 'prepayment' | 'sale' | 'credit_note' | 'refund' | 'settlement';
   text: string;
   lines: JournalLine[];
 }
@@ -130,6 +130,38 @@ export function postSale(input: {
   }
   lines.push(cr('tips_payable', input.tip.amount));
   return finalize({ kind: 'sale', text: input.text, lines });
+}
+
+/**
+ * Credit note: the mirror image of (part of) a sale. Revenue and VAT are
+ * reversed per VAT rate, and each refund credits the holding account the money
+ * leaves from (card/MobilePay back via the provider, cash from the till).
+ * Refunds must equal the credited amount.
+ */
+export function postCreditNote(input: {
+  lines: readonly SaleLineInput[]; refunds: readonly SalePaymentInput[]; text: string;
+}): JournalDraft {
+  const total = input.lines.reduce((a, l) => a + l.gross.amount, 0);
+  const refunded = input.refunds.reduce((a, r) => a + r.amount.amount, 0);
+  if (total !== refunded) throw new UnbalancedEntryError(total, refunded);
+  const lines: JournalLine[] = [];
+  const byRate = new Map<number, number>();
+  for (const l of input.lines) byRate.set(l.vatRateBp, (byRate.get(l.vatRateBp) ?? 0) + l.gross.amount);
+  for (const [rate, gross] of byRate) {
+    const vat = vatFromGross(money(gross), rate).amount;
+    lines.push(dr('sales_services', gross - vat, rate), dr('output_vat', vat, rate));
+  }
+  for (const r of input.refunds) lines.push(cr(PAYMENT_METHODS[r.method].account, r.amount.amount));
+  return finalize({ kind: 'credit_note', text: input.text, lines });
+}
+
+/** A deposit for a booking that never became a sale is paid back to the customer. */
+export function postPrepaymentRefund(input: { method: PaymentMethod; amount: Money; text: string }): JournalDraft {
+  const a = input.amount.amount;
+  return finalize({
+    kind: 'refund', text: input.text,
+    lines: [dr('customer_prepayments', a), cr(PAYMENT_METHODS[input.method].account, a)],
+  });
 }
 
 /**

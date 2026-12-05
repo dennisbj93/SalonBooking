@@ -60,5 +60,30 @@ do $$ begin
 end $$;
 rollback;
 
+-- 5. A sale line can only be credited once.
+begin;
+set local app.tenant_id = '00000000-0000-0000-0000-00000000000a';
+insert into sales (tenant_id, id, number, location_id, total_amount, actor)
+  values (app.current_tenant(), 'b0000000-0000-0000-0000-000000000001', 1, '10000000-0000-0000-0000-000000000001', 39500, 'test');
+insert into sale_lines (tenant_id, sale_id, position, name, gross_amount, vat_rate_bp)
+  values (app.current_tenant(), 'b0000000-0000-0000-0000-000000000001', 0, 'Herreklip', 39500, 2500);
+insert into sales (tenant_id, id, number, kind, credit_of_sale_id, location_id, total_amount, actor)
+  values (app.current_tenant(), 'b0000000-0000-0000-0000-000000000002', 2, 'credit_note', 'b0000000-0000-0000-0000-000000000001',
+          '10000000-0000-0000-0000-000000000001', 39500, 'test');
+insert into sale_lines (tenant_id, sale_id, position, name, gross_amount, vat_rate_bp, credited_sale_id, credits_position)
+  values (app.current_tenant(), 'b0000000-0000-0000-0000-000000000002', 0, 'Herreklip', 39500, 2500, 'b0000000-0000-0000-0000-000000000001', 0);
+do $$ begin
+  begin
+    insert into sales (tenant_id, id, number, kind, credit_of_sale_id, location_id, total_amount, actor)
+      values (app.current_tenant(), 'b0000000-0000-0000-0000-000000000003', 3, 'credit_note', 'b0000000-0000-0000-0000-000000000001',
+              '10000000-0000-0000-0000-000000000001', 39500, 'test');
+    insert into sale_lines (tenant_id, sale_id, position, name, gross_amount, vat_rate_bp, credited_sale_id, credits_position)
+      values (app.current_tenant(), 'b0000000-0000-0000-0000-000000000003', 0, 'Herreklip', 39500, 2500, 'b0000000-0000-0000-0000-000000000001', 0);
+    raise exception 'A sale line was credited twice';
+  exception when unique_violation then null; -- expected
+  end;
+end $$;
+rollback;
+
 reset role;
-\echo 'db tests: OK (balanced journal, append-only journal, one live terminal payment)'
+\echo 'db tests: OK (balanced journal, append-only journal, one live terminal payment, credit once)'

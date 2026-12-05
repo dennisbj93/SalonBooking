@@ -19,3 +19,8 @@ export interface ProviderResult {
 export function chargeTestCard(amount: Money, idempotencyKey: string): ProviderResult {
   return { status: 'authorised', reference: `test_${idempotencyKey.slice(0, 12)}`, amount };
 }
+
+/** Refund referencing the original payment (production: provider refund API + REFUND webhook). */
+export function refundTest(method: string, amount: Money, originalRef: string): ProviderResult {
+  return { status: 'authorised', reference: `rf_${method.slice(0, 3)}_${originalRef.slice(-10)}`, amount };
+}

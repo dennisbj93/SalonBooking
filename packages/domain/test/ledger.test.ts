@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { balances, finalize, kr, money, postPrepayment, postSale, postSettlement, UnbalancedEntryError } from '../src';
+import { balances, finalize, kr, money, postCreditNote, postPrepayment, postPrepaymentRefund, postSale, postSettlement, UnbalancedEntryError } from '../src';
 
 describe('ledger', () => {
   it('rejects an unbalanced entry', () => {
@@ -37,5 +37,28 @@ describe('ledger', () => {
       lines: [{ gross: kr(500), vatRateBp: 2500 }], appliedPrepayment: kr(0), tip: kr(0),
       payments: [{ method: 'cash', amount: kr(400) }], text: 'x',
     })).toThrow(UnbalancedEntryError);
+  });
+
+  it('a credit note reverses revenue and VAT and pays back from the holding account', () => {
+    const sale = postSale({
+      lines: [{ gross: kr(595), vatRateBp: 2500 }, { gross: kr(195), vatRateBp: 2500 }], appliedPrepayment: kr(0), tip: kr(0),
+      payments: [{ method: 'terminal_card', amount: kr(790) }], text: 'Salg',
+    });
+    // The customer was unhappy with the hair treatment (195 kr): refunded to the card.
+    const credit = postCreditNote({ lines: [{ gross: kr(195), vatRateBp: 2500 }], refunds: [{ method: 'terminal_card', amount: kr(195) }], text: 'Kreditnota' });
+    const b = balances([sale, credit]);
+    expect(b.terminal_receivable).toBe(59500);
+    expect(-b.sales_services).toBe(47600);
+    expect(-b.output_vat).toBe(11900);
+    expect(() => postCreditNote({ lines: [{ gross: kr(195), vatRateBp: 2500 }], refunds: [{ method: 'cash', amount: kr(100) }], text: 'x' }))
+      .toThrow(UnbalancedEntryError);
+  });
+
+  it('refunding an unused deposit removes the liability', () => {
+    const dep = postPrepayment({ method: 'online_card', amount: kr(300), text: 'Depositum' });
+    const back = postPrepaymentRefund({ method: 'online_card', amount: kr(300), text: 'Refusion' });
+    const b = balances([dep, back]);
+    expect(b.customer_prepayments).toBe(0);
+    expect(b.online_receivable).toBe(0);
   });
 });

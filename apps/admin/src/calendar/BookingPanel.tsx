@@ -3,7 +3,7 @@ import { formatMoney } from '@lightbook/domain';
 import { t, type MessageKey } from '@lightbook/i18n';
 import { useState } from 'react';
 import { Icon } from '../Icon';
-import { api } from '../lib/api';
+import { api, notifyChanged } from '../lib/api';
 import { fmtLongDate, fmtTime } from '../lib/time';
 import { reasonText } from './CalendarPage';
 import { CheckoutPanel } from './CheckoutPanel';
@@ -23,6 +23,7 @@ export function BookingPanel({ booking, data, onClose, onCancelled, onError }: P
   const staff = data.staff.find((s) => s.id === booking.staffId);
   const [busy, setBusy] = useState(false);
   const [checkout, setCheckout] = useState(false);
+  const [noShow, setNoShow] = useState(false);
   const payable = booking.status === 'booked' || booking.status === 'arrived';
 
   async function cancel() {
@@ -30,6 +31,19 @@ export function BookingPanel({ booking, data, onClose, onCancelled, onError }: P
     try {
       await api.cancelBooking(booking.id);
       onCancelled();
+    } catch (err) {
+      onError(reasonText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function markNoShow(keepDeposit: boolean) {
+    setBusy(true);
+    try {
+      await api.noShow(booking.id, keepDeposit);
+      notifyChanged();
+      setNoShow(false);
     } catch (err) {
       onError(reasonText(err));
     } finally {
@@ -89,10 +103,31 @@ export function BookingPanel({ booking, data, onClose, onCancelled, onError }: P
         })}
       </ol>
 
+      {noShow && (
+        <div className="noshow">
+          <h3 className="panel__section">{t('noShow.title')}</h3>
+          {pay.paid.amount > 0 ? (
+            <>
+              <p className="muted">{t('noShow.deposit', { amount: formatMoney(pay.paid as Parameters<typeof formatMoney>[0]) })}</p>
+              <div className="noshow__actions">
+                <button className="btn btn--primary" disabled={busy} onClick={() => markNoShow(true)}>{t('noShow.keep')}</button>
+                <button className="btn" disabled={busy} onClick={() => markNoShow(false)}>{t('noShow.refund')}</button>
+              </div>
+            </>
+          ) : (
+            <div className="noshow__actions">
+              <button className="btn btn--primary" disabled={busy} onClick={() => markNoShow(false)}>{t('noShow.confirm')}</button>
+            </div>
+          )}
+        </div>
+      )}
+
       <footer className="panel__foot">
         {payable && <button className="btn btn--primary" onClick={() => setCheckout(true)}>{t('checkout.start')}</button>}
+        {payable && <button className="btn" disabled={busy} onClick={() => setNoShow((x) => !x)}>{t('noShow.action')}</button>}
         {payable && <button className="btn btn--danger" disabled={busy} onClick={cancel}>{t('booking.cancel')}</button>}
         {booking.status === 'completed' && <span className="pay pay--paid">{t('booking.sold')}</span>}
+        {booking.status === 'no_show' && <span className="pay pay--pending">{t('booking.noShowDone')}</span>}
       </footer>
       </>)}
     </aside>

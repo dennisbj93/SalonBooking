@@ -18,6 +18,8 @@ create table sales (
   tenant_id     uuid not null,
   id            uuid not null,
   number        bigint not null,                 -- sequential per tenant, no gaps (receipt number)
+  kind          text not null default 'sale' check (kind in ('sale', 'credit_note')),
+  credit_of_sale_id uuid,                        -- a credit note refers to the sale it credits
   location_id   uuid not null,
   booking_id    uuid,
   customer_id   uuid,
@@ -31,10 +33,12 @@ create table sales (
   primary key (tenant_id, id),
   unique (tenant_id, number),
   foreign key (tenant_id, booking_id) references bookings(tenant_id, id),
-  foreign key (tenant_id, customer_id) references customers(tenant_id, id)
+  foreign key (tenant_id, customer_id) references customers(tenant_id, id),
+  foreign key (tenant_id, credit_of_sale_id) references sales(tenant_id, id),
+  check ((kind = 'credit_note') = (credit_of_sale_id is not null))
 );
 -- A booking can be sold once (corrections are credit notes, never edits).
-create unique index sales_one_per_booking on sales (tenant_id, booking_id) where booking_id is not null;
+create unique index sales_one_per_booking on sales (tenant_id, booking_id) where booking_id is not null and kind = 'sale';
 
 create table sale_lines (
   tenant_id     uuid not null,
@@ -44,10 +48,16 @@ create table sale_lines (
   name          text not null,
   gross_amount  bigint not null,
   vat_rate_bp   int not null,
+  credited_sale_id uuid,                         -- on a credit note line: the original sale …
+  credits_position int,                          -- … and the line position it credits
   primary key (tenant_id, sale_id, position),
   foreign key (tenant_id, sale_id) references sales(tenant_id, id),
-  foreign key (tenant_id, service_id) references services(tenant_id, id)
+  foreign key (tenant_id, service_id) references services(tenant_id, id),
+  foreign key (tenant_id, credited_sale_id, credits_position) references sale_lines(tenant_id, sale_id, position)
 );
+-- A sale line can be credited at most once.
+create unique index sale_lines_credited_once on sale_lines (tenant_id, credited_sale_id, credits_position)
+  where credited_sale_id is not null;
 
 create table settlements (
   tenant_id     uuid not null,
@@ -64,6 +74,8 @@ create table settlements (
 create table payments (
   tenant_id     uuid not null,
   id            uuid not null,
+  kind          text not null default 'payment' check (kind in ('payment', 'refund')), -- amount is always positive
+  refund_of     uuid,                            -- a refund refers to the payment it pays back
   method        text not null check (method in ('online_card', 'terminal_card', 'mobilepay', 'cash', 'external_card', 'bank_transfer')),
   amount        bigint not null check (amount > 0),
   currency      char(3) not null default 'DKK',
@@ -77,7 +89,8 @@ create table payments (
   unique (tenant_id, method, provider_reference),
   foreign key (tenant_id, booking_id) references bookings(tenant_id, id),
   foreign key (tenant_id, sale_id) references sales(tenant_id, id),
-  foreign key (tenant_id, settlement_id) references settlements(tenant_id, id)
+  foreign key (tenant_id, settlement_id) references settlements(tenant_id, id),
+  foreign key (tenant_id, refund_of) references payments(tenant_id, id)
 );
 
 -- One push of an amount to a terminal. Status changes only by compare-and-set:
@@ -111,7 +124,7 @@ create table journal_entries (
   tenant_id     uuid not null,
   id            uuid not null,
   number        bigint not null,
-  kind          text not null check (kind in ('prepayment', 'sale', 'settlement')),
+  kind          text not null check (kind in ('prepayment', 'sale', 'credit_note', 'refund', 'settlement')),
   text          text not null,
   source_type   text not null check (source_type in ('payment', 'sale', 'settlement')),
   source_id     uuid not null,

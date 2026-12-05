@@ -1,8 +1,9 @@
-import type { DayReportDto, PaymentMethodId } from '@lightbook/contracts';
-import { formatMoney, money } from '@lightbook/domain';
+import type { DayReportDto, PaymentMethodId, SaleDto } from '@lightbook/contracts';
+import { formatMoney, money, PAYMENT_METHODS } from '@lightbook/domain';
 import { t, type MessageKey } from '@lightbook/i18n';
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '../Icon';
+import { CreditDialog } from './CreditDialog';
 import { api, notifyChanged } from '../lib/api';
 import { fmtLongDate, fmtShortDate, fmtTime, shiftDate, todayInZone } from '../lib/time';
 import { PHONE_QUERY, useMedia } from '../lib/useMedia';
@@ -16,6 +17,7 @@ export function PosPage() {
   const [report, setReport] = useState<DayReportDto | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const phone = useMedia(PHONE_QUERY);
+  const [crediting, setCrediting] = useState<SaleDto | null>(null);
 
   const load = useCallback(async () => setReport(await api.dayReport(date)), [date]);
   useEffect(() => {
@@ -91,6 +93,40 @@ export function PosPage() {
             </table>
           </section>
 
+          <section className="card">
+            <h2 className="card__title">{t('pos.salesList')}</h2>
+            {report.sales.length === 0 && <p className="muted">{t('pos.noSales')}</p>}
+            <ul className="sales">
+              {[...report.sales].sort((a, b) => b.number - a.number).map((s) => {
+                const credit = s.kind === 'credit_note';
+                const fully = !credit && s.creditedLines.length === s.lines.length;
+                const partly = !credit && s.creditedLines.length > 0 && !fully;
+                return (
+                  <li key={s.id} className={`sale${credit ? ' sale--credit' : ''}`}>
+                    <span className="sale__no">#{s.number}</span>
+                    <span className="sale__time muted">{fmtTime(s.at, TZ)}</span>
+                    <span className="sale__main">
+                      <b>{s.customer ?? '–'}</b>
+                      <small className="muted">
+                        {credit ? t('pos.creditNoteFor', { number: s.creditOfNumber ?? 0 }) + ' · ' : ''}
+                        {s.lines.map((l) => l.name).join(', ')}
+                      </small>
+                      <small className="muted">
+                        {s.payments.map((p) => `${p.kind === 'refund' ? t('payment.refund') + ' ' : ''}${PAYMENT_METHODS[p.method].name} ${kr(p.amount)}`).join(' · ')}
+                      </small>
+                    </span>
+                    <span className="sale__amount">{credit ? '−' : ''}{kr(s.total)}</span>
+                    <span className="sale__action">
+                      {fully && <span className="tag">{t('pos.credited')}</span>}
+                      {partly && <span className="tag">{t('pos.partlyCredited')}</span>}
+                      {!credit && !fully && <button className="link-btn" onClick={() => setCrediting(s)}>{t('pos.creditAction')}</button>}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+
           <div className="pos__cols">
             <section className="card">
               <h2 className="card__title">{t('pos.accounts')}</h2>
@@ -135,6 +171,10 @@ export function PosPage() {
             </section>
           </div>
         </div>
+      )}
+      {crediting && (
+        <CreditDialog key={crediting.id} sale={crediting} onClose={() => setCrediting(null)}
+          onDone={(text) => { setCrediting(null); setToast(text); }} />
       )}
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>

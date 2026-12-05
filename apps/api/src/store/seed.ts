@@ -1,6 +1,6 @@
 import { addDays, isoWeekday, kr, localToEpoch, MINUTE, money, startOfLocalDay, todayIn, type PaymentMethod, type ServiceSegmentDef } from '@lightbook/domain';
 import { createBooking, primaryLocation, type Ctx } from '../modules/booking/service';
-import { checkoutBooking, handleTerminalResult, recordOnlinePrepayment, settle } from '../modules/payments/service';
+import { checkoutBooking, creditSale, handleTerminalResult, markNoShow, recordOnlinePrepayment, settle } from '../modules/payments/service';
 import { MemoryStore } from './memory';
 import type { Service, Staff } from './types';
 
@@ -183,7 +183,14 @@ function seedCheckouts(store: MemoryStore, now: number) {
   const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
   const ctx: Ctx = { store, tenantId: DEMO_TENANT_ID, now, actor: 'seed' };
   const done = store.bookings.filter((b) => b.status === 'booked' && b.end <= now).sort((a, b) => a.end - b.end);
+  let noShowDone = false;
   for (const b of done) {
+    if (!noShowDone && b.prepaymentPaid.amount > 0) {
+      // One customer did not show up; the salon kept the deposit as a fee.
+      markNoShow(ctx, b, { keepDeposit: true }, b.start + 15 * MINUTE);
+      noShowDone = true;
+      continue;
+    }
     const due = b.price.amount - b.prepaymentPaid.amount;
     const tip = rnd() < 0.2 ? (rnd() < 0.5 ? 2000 : 5000) : 0;
     const r = rnd();
@@ -195,6 +202,9 @@ function seedCheckouts(store: MemoryStore, now: number) {
     const res = checkoutBooking(ctx, b, { payments: payments.filter((p) => p.amount.amount > 0), tip: money(tip), terminalId: DEMO_TERMINAL_ID }, at);
     if (res.ok && res.value.kind === 'awaiting_terminal') handleTerminalResult(ctx, res.value.attempt.id, { outcome: 'authorised' }, at + MINUTE);
   }
+  // One unhappy customer got the last treatment of a combination credited.
+  const combo = store.sales.filter((x) => x.tenantId === DEMO_TENANT_ID && x.kind === 'sale' && x.lines.length > 1).at(-1);
+  if (combo) creditSale(ctx, combo.id, { lines: [combo.lines.length - 1] }, combo.at + 30 * MINUTE);
   // Payouts arrive the next morning; yesterday's cash went to the bank at closing.
   const morning = startOfLocalDay(todayIn(TZ, now), TZ) + 6 * 60 * MINUTE;
   for (const m of ['terminal_card', 'mobilepay', 'online_card', 'external_card', 'cash'] as const) settle(ctx, m, Math.min(morning, now));
@@ -203,5 +213,11 @@ function seedCheckouts(store: MemoryStore, now: number) {
     xs.filter((x) => x.tenantId === DEMO_TENANT_ID).sort((a, b) => a.at - b.at).forEach((x, i) => (x.number = i + 1));
   byTime(store.journal);
   byTime(store.sales);
-  for (const e of store.journal) if (e.kind === 'sale') e.text = `Salg nr. ${store.sales.find((x) => x.id === e.source.id)?.number ?? ''}`;
+  const no = (id: string | null) => store.sales.find((x) => x.id === id)?.number ?? '';
+  for (const e of store.journal) {
+    const sale = store.sales.find((x) => x.id === e.source.id);
+    if (!sale) continue;
+    if (e.kind === 'sale') e.text = sale.lines[0]?.serviceId === null ? `Salg nr. ${sale.number}: udeblivelsesgebyr` : `Salg nr. ${sale.number}`;
+    if (e.kind === 'credit_note') e.text = `Kreditnota nr. ${sale.number} til salg nr. ${no(sale.creditOf)}`;
+  }
 }
