@@ -18,6 +18,7 @@ Status: **Udkast v0.1 (4. december 2026)** – til gennemsyn hos produktejeren f
 | 11 | [Udviklingsfaser](11-faser.md) | Faseplan og MVP |
 | 12 | [Økonomi og skalerbarhed](12-oekonomi-og-skalering.md) | Infrastrukturomkostninger og skaleringsgrænser |
 | 13 | [Compliance](13-compliance.md) | Bogføringsloven, kasseapparatkrav, GDPR, PCI |
+| 14 | [Provision og løn](14-provision-og-loen.md) | Provisionsregler, lønperioder, eksport til lønsystem |
 | – | [Åbne spørgsmål](aabne-spoergsmaal.md) | Beslutninger der venter på produktejeren |
 | – | [ADR'er](adr/) | Arkitekturbeslutninger |
 | – | [Kilder](kilder.md) | Officiel dokumentation brugt i researchen |

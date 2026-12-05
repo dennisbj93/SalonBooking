@@ -27,6 +27,7 @@ Det, en salon skal bruge for at skifte fra sit nuværende system:
 - Kunder/CRM: kartotek, historik, noter, samtykker, import fra CSV (vigtigt for skift fra konkurrent).
 - SMS/e-mail: bekræftelse, påmindelse, afbud/ombooking-link.
 - **Kasse (POS):** salg af ydelser og varer (simpelt produktkartotek uden lagerstyring), rabatter, kontant, **kortterminal (første udbyder)**, **MobilePay**, delbetaling, refusion/kreditnota, kvittering, kasse-session med X/Z-rapport, elektronisk journal.
+- **Provision:** medarbejder på hver salgslinje, provisionsrapport pr. lønperiode, drikkepenge pr. medarbejder, CSV-eksport til lønsystem (se 14).
 - **Bogføring:** intern journal, kontomapping, dagsopgørelse til **e-conomic** (første adapter), fejlkø.
 - SaaS: selvbetjent oprettelse, prøveperiode, Stripe Billing med én–to pakker.
 - Superadmin v1: tenants, abonnementer, impersonation, fejlkø.
@@ -39,6 +40,7 @@ Det, en salon skal bruge for at skifte fra sit nuværende system:
 - Lagerstyring pr. lokation, produktforbrug ved behandlinger, optælling, overførsler.
 - Gavekort og klippekort (inkl. salg online), depositum og no-show-gebyr.
 - Ventelister, gentagne bookinger.
+- Provision: trapper, delte linjer, fradrag for produktforbrug, låste lønperioder, første API-integration til lønsystem.
 - **Dinero** og **Billy**-adaptere; PSP-afregning og afstemning.
 - Udvidede rapporter og statistik; eksport.
 - Abonnementspakker, tilkøbsmoduler, rabatkoder, op-/nedgradering.
