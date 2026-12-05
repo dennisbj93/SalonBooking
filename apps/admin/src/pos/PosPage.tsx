@@ -4,7 +4,8 @@ import { t, type MessageKey } from '@lightbook/i18n';
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '../Icon';
 import { api, notifyChanged } from '../lib/api';
-import { fmtLongDate, fmtTime, shiftDate, todayInZone } from '../lib/time';
+import { fmtLongDate, fmtShortDate, fmtTime, shiftDate, todayInZone } from '../lib/time';
+import { PHONE_QUERY, useMedia } from '../lib/useMedia';
 
 const TZ = 'Europe/Copenhagen';
 const kr = (m: { amount: number }) => formatMoney(money(m.amount));
@@ -14,6 +15,7 @@ export function PosPage() {
   const [date, setDate] = useState(() => todayInZone(TZ));
   const [report, setReport] = useState<DayReportDto | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const phone = useMedia(PHONE_QUERY);
 
   const load = useCallback(async () => setReport(await api.dayReport(date)), [date]);
   useEffect(() => {
@@ -46,8 +48,8 @@ export function PosPage() {
           <button className="btn btn--ghost icon-btn" onClick={() => setDate((d) => shiftDate(d, 1))} aria-label={t('calendar.nextDay')}>
             <Icon name="chevronRight" />
           </button>
-          <h1 className="toolbar__title">{t('pos.title')}</h1>
-          <span className="muted">{fmtLongDate(date)}</span>
+          <h1 className="toolbar__title">{phone ? t('nav.pos') : t('pos.title')}</h1>
+          <span className="muted nowrap">{phone ? fmtShortDate(date) : fmtLongDate(date)}</span>
           {date !== todayInZone(TZ) && <button className="btn" onClick={() => setDate(todayInZone(TZ))}>{t('calendar.today')}</button>}
         </div>
       </header>
@@ -66,17 +68,17 @@ export function PosPage() {
             <table className="table">
               <thead>
                 <tr>
-                  <th>{t('pos.method')}</th><th>{t('pos.channel')}</th><th className="num">{t('pos.amountToday')}</th>
-                  <th>{t('pos.holdingAccount')}</th><th className="num">{t('pos.holding')}</th><th />
+                  <th>{t('pos.method')}</th><th className="hide-sm">{t('pos.channel')}</th><th className="num">{t('pos.amountToday')}</th>
+                  <th className="hide-sm">{t('pos.holdingAccount')}</th><th className="num">{t('pos.holding')}</th><th />
                 </tr>
               </thead>
               <tbody>
                 {report.byMethod.map((m) => (
                   <tr key={m.method}>
                     <td><b>{m.name}</b>{m.count > 0 && <span className="muted"> · {m.count}</span>}</td>
-                    <td><span className={`tag tag--${m.channel}`}>{t(`checkout.channel.${m.channel}` as MessageKey)}</span></td>
+                    <td className="hide-sm"><span className={`tag tag--${m.channel}`}>{t(`checkout.channel.${m.channel}` as MessageKey)}</span></td>
                     <td className="num">{kr(m.amount)}</td>
-                    <td className="muted">{report.accounts.find((a) => a.code === m.account)?.name}</td>
+                    <td className="muted hide-sm">{report.accounts.find((a) => a.code === m.account)?.name}</td>
                     <td className="num">{m.account === 'bank' ? '–' : kr(m.unsettled)}</td>
                     <td className="right">
                       {m.account !== 'bank' && m.unsettled.amount > 0 && (

@@ -7,6 +7,8 @@ import { fmtTime, hhmm, minutesInZone } from '../lib/time';
 const PX_PER_MIN = 1.8;
 const SNAP = 15;
 const DRAG_THRESHOLD = 4;
+/** On touch screens a booking is moved after a long press; a normal swipe scrolls the calendar. */
+const LONG_PRESS_MS = 380;
 
 export interface MoveIntent {
   booking: BookingDto;
@@ -38,6 +40,19 @@ export function CalendarGrid({ data, isToday, selectedId, onSelect, onEmptyClick
   const tz = data.location.timeZone;
   const columnsRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const press = useRef<{ booking: BookingDto; pointerId: number; x: number; y: number; timer: number } | null>(null);
+  const dragRef = useRef(drag);
+  dragRef.current = drag;
+
+  // While a touch drag is active, stop the page from scrolling (needs a non-passive listener).
+  useEffect(() => {
+    const el = gridRef.current;
+    if (!el) return;
+    const block = (e: TouchEvent) => { if (dragRef.current) e.preventDefault(); };
+    el.addEventListener('touchmove', block, { passive: false });
+    return () => el.removeEventListener('touchmove', block);
+  }, []);
   const [nowMin, setNowMin] = useState(() => minutesInZone(Date.now(), tz));
 
   useEffect(() => {
@@ -69,15 +84,37 @@ export function CalendarGrid({ data, isToday, selectedId, onSelect, onEmptyClick
     return Math.max(0, Math.min(data.staff.length - 1, Math.floor((clientX - rect.left) / width)));
   }
 
+  function startDrag(booking: BookingDto, pointerId: number, x: number, y: number) {
+    const col = data.staff.findIndex((s) => s.id === booking.staffId);
+    setDrag({ booking, pointerId, originX: x, originY: y, deltaMin: 0, columnIndex: col, originColumn: col, moved: false });
+  }
+
   function onBookingPointerDown(e: ReactPointerEvent, booking: BookingDto) {
     if (e.button !== 0 || booking.status === 'held') return;
     e.stopPropagation();
+    if (e.pointerType === 'touch') {
+      const { pointerId, clientX, clientY } = e;
+      const timer = window.setTimeout(() => {
+        press.current = null;
+        navigator.vibrate?.(15);
+        startDrag(booking, pointerId, clientX, clientY);
+      }, LONG_PRESS_MS);
+      press.current = { booking, pointerId, x: clientX, y: clientY, timer };
+      return;
+    }
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     const col = data.staff.findIndex((s) => s.id === booking.staffId);
     setDrag({ booking, pointerId: e.pointerId, originX: e.clientX, originY: e.clientY, deltaMin: 0, columnIndex: col, originColumn: col, moved: false });
   }
 
+  function cancelPress() {
+    if (press.current) window.clearTimeout(press.current.timer);
+    press.current = null;
+  }
+
   function onPointerMove(e: ReactPointerEvent) {
+    const p = press.current;
+    if (p && e.pointerId === p.pointerId && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 8) cancelPress(); // it's a scroll
     if (!drag || e.pointerId !== drag.pointerId) return;
     const dx = e.clientX - drag.originX;
     const dy = e.clientY - drag.originY;
@@ -86,6 +123,11 @@ export function CalendarGrid({ data, isToday, selectedId, onSelect, onEmptyClick
   }
 
   function onPointerUp(e: ReactPointerEvent) {
+    const p = press.current;
+    if (p && e.pointerId === p.pointerId) {
+      cancelPress();
+      return onSelect(p.booking.id); // a tap opens the booking
+    }
     if (!drag || e.pointerId !== drag.pointerId) return;
     const d = drag;
     setDrag(null);
@@ -103,7 +145,8 @@ export function CalendarGrid({ data, isToday, selectedId, onSelect, onEmptyClick
   }
 
   return (
-    <div className="grid" onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => setDrag(null)}>
+    <div className={`grid${drag ? ' is-dragging' : ''}`} ref={gridRef} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+      onPointerCancel={() => { cancelPress(); setDrag(null); }}>
       <div className="grid__head" style={{ ['--cols' as string]: data.staff.length }}>
         <div className="grid__corner" />
         {data.staff.map((s) => {

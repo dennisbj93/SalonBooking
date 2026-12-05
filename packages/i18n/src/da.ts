@@ -31,6 +31,8 @@ export const da = {
   'calendar.utilisation': 'Belægning',
   'calendar.moveFailed': 'Tiden kunne ikke flyttes: {reason}',
   'calendar.moved': 'Bookingen er flyttet',
+  'calendar.chooseStaff': 'Vælg medarbejder',
+  'calendar.longPressHint': 'Hold fingeren på en booking for at flytte den',
   'calendar.notWorking': 'Ikke på arbejde',
 
   'booking.title': 'Booking',

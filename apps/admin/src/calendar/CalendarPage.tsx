@@ -4,7 +4,8 @@ import { t, type MessageKey } from '@lightbook/i18n';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Icon } from '../Icon';
 import { api, ApiRequestError } from '../lib/api';
-import { fmtLongDate, fmtTime, shiftDate, todayInZone } from '../lib/time';
+import { fmtLongDate, fmtShortDate, fmtTime, shiftDate, todayInZone } from '../lib/time';
+import { PHONE_QUERY, useMedia } from '../lib/useMedia';
 import { BookingPanel } from './BookingPanel';
 import { CalendarGrid, type MoveIntent } from './CalendarGrid';
 import { NewBookingPanel, type NewBookingDraft } from './NewBookingPanel';
@@ -26,6 +27,8 @@ export function CalendarPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<NewBookingDraft | null>(null);
   const [toast, setToast] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
+  const phone = useMedia(PHONE_QUERY);
+  const [staffId, setStaffId] = useState<string | null>(null);
 
   const load = useCallback(async () => setData(await api.calendar(date)), [date]);
 
@@ -69,6 +72,17 @@ export function CalendarPage() {
   }, [toast]);
 
   const selected = data?.bookings.find((b) => b.id === selectedId) ?? null;
+
+  // On a phone the grid shows one staff member at a time; the chips switch between them.
+  const shownStaffId = data ? (data.staff.some((s) => s.id === staffId) ? staffId : data.staff.find((s) => s.working.length)?.id ?? data.staff[0]?.id ?? null) : null;
+  const gridData = useMemo(
+    () => (data && phone ? { ...data, staff: data.staff.filter((s) => s.id === shownStaffId) } : data),
+    [data, phone, shownStaffId],
+  );
+  // Jumping to a booking (demo) also shows its staff member on a phone.
+  useEffect(() => {
+    if (selected && phone) setStaffId(selected.staffId);
+  }, [selected, phone]);
 
   const stats = useMemo(() => {
     if (!data) return null;
@@ -114,7 +128,7 @@ export function CalendarPage() {
           <button className="btn btn--ghost icon-btn" onClick={() => setDate((d) => shiftDate(d, 1))} aria-label={t('calendar.nextDay')}>
             <Icon name="chevronRight" />
           </button>
-          <h1 className="toolbar__title">{fmtLongDate(date)}</h1>
+          <h1 className="toolbar__title">{phone ? fmtShortDate(date) : fmtLongDate(date)}</h1>
           {date !== todayInZone(TZ) && (
             <button className="btn" onClick={() => setDate(todayInZone(TZ))}>{t('calendar.today')}</button>
           )}
@@ -126,8 +140,9 @@ export function CalendarPage() {
             <div><dt>{t('calendar.utilisation')}</dt><dd>{stats.utilisation} %</dd></div>
           </dl>
         )}
-        <button className="btn btn--primary" onClick={() => data && setDraft({ date, staffId: data.staff[0]?.id ?? null, minutes: null })}>
-          <Icon name="plus" size={16} /> {t('calendar.newBooking')}
+        <button className="btn btn--primary toolbar__new" aria-label={t('calendar.newBooking')}
+          onClick={() => data && setDraft({ date, staffId: (phone ? shownStaffId : data.staff[0]?.id) ?? null, minutes: null })}>
+          <Icon name="plus" size={16} /> <span>{t('calendar.newBooking')}</span>
         </button>
       </header>
 
@@ -137,9 +152,25 @@ export function CalendarPage() {
         <span><Icon name="globe" size={13} />{t('calendar.legend.online')}</span>
       </div>
 
-      {data ? (
+      {phone && data && (
+        <div className="staff-switch" role="tablist" aria-label={t('calendar.chooseStaff')}>
+          {data.staff.map((s) => {
+            const count = data.bookings.filter((b) => b.staffId === s.id && b.status !== 'cancelled').length;
+            return (
+              <button key={s.id} role="tab" aria-selected={s.id === shownStaffId} className={`staff-chip${s.id === shownStaffId ? ' is-on' : ''}`}
+                onClick={() => setStaffId(s.id)}>
+                <span className="avatar avatar--sm" style={{ background: s.color }}>{s.initials}</span>
+                <span>{s.displayName.split(' ')[0]}</span>
+                <small>{s.working.length ? count : '–'}</small>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {data && gridData ? (
         <CalendarGrid
-          data={data}
+          data={gridData}
           isToday={date === todayInZone(TZ)}
           selectedId={selectedId}
           onSelect={(id) => { setDraft(null); setSelectedId(id); }}
