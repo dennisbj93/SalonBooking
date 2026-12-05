@@ -1,6 +1,7 @@
 import { overlaps } from '@lightbook/domain';
 import type {
-  AuditEntry, Booking, Customer, Location, OutboxMessage, Resource, Service, ServiceCategory, Staff, Tenant,
+  AuditEntry, Booking, Customer, JournalEntry, Location, OutboxMessage, Payment, Resource, Sale, Service, ServiceCategory,
+  Settlement, Staff, Tenant, Terminal, TerminalAttempt,
 } from './types';
 
 export class SlotTakenError extends Error {
@@ -15,7 +16,7 @@ export class VersionConflictError extends Error {
 }
 
 const isActive = (b: Booking, now: number) =>
-  b.status === 'booked' || b.status === 'arrived' || (b.status === 'held' && (b.holdExpiresAt ?? 0) > now);
+  b.status === 'booked' || b.status === 'arrived' || b.status === 'completed' || (b.status === 'held' && (b.holdExpiresAt ?? 0) > now);
 
 /**
  * In-memory stand-in for the Postgres data plane, used by this draft so it runs
@@ -36,6 +37,12 @@ export class MemoryStore {
   bookings: Booking[] = [];
   outbox: OutboxMessage[] = [];
   audit: AuditEntry[] = [];
+  payments: Payment[] = [];
+  sales: Sale[] = [];
+  settlements: Settlement[] = [];
+  journal: JournalEntry[] = [];
+  terminals: Terminal[] = [];
+  terminalAttempts: TerminalAttempt[] = [];
   idempotency = new Map<string, { hash: string; status: number; body: unknown }>();
 
   tenantBySlug(slug: string) {

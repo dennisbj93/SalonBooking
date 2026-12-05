@@ -6,7 +6,7 @@ import {
   type Interval, type ResourceState, type ServiceDef, type StaffState,
 } from '@lightbook/domain';
 import { uuidv7 } from '../../lib/ids';
-import { chargeTestCard } from '../payments/test-provider';
+import { recordOnlinePrepayment } from '../payments/service';
 import { SlotTakenError, VersionConflictError, type MemoryStore } from '../../store/memory';
 import type { Booking, Location, Service, Staff } from '../../store/types';
 
@@ -318,11 +318,10 @@ export function confirmHold(
   let paid = hold.prepaymentPaid;
   if (hold.prepaymentRequired.amount > paid.amount) {
     if (!req.payment) return { ok: false, status: 422, error: 'payment_required' };
-    const result = chargeTestCard(hold.prepaymentRequired, hold.id);
-    if (result.status !== 'authorised') return { ok: false, status: 422, error: 'payment_refused' };
-    paid = result.amount;
-    // A deposit is a liability (customer prepayment) until the service is delivered – see docs/07.
-    enqueue(ctx, 'accounting.prepayment_received', { bookingId: hold.id, amount: paid, reference: result.reference });
+    // Payment + journal entry: Dr online clearing / Cr customer prepayments (a liability until the visit).
+    const result = recordOnlinePrepayment(ctx, hold);
+    if (!result.ok) return { ok: false, status: 422, error: result.error };
+    paid = result.value.amount;
   }
   const customer = ctx.store.findOrCreateCustomer(ctx.tenantId, { id: uuidv7(ctx.now), ...req.customer });
   const next: Booking = {

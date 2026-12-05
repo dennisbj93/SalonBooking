@@ -209,3 +209,52 @@ export const ApiError = z.object({
   suggestion: SlotDto.optional(),
 });
 export type ApiError = z.infer<typeof ApiError>;
+
+// ---------- Kasse, betaling og bogføring ----------
+
+export const PaymentMethodId = z.enum(['online_card', 'terminal_card', 'mobilepay', 'cash', 'external_card', 'bank_transfer']);
+export type PaymentMethodId = z.infer<typeof PaymentMethodId>;
+
+/** Amounts in øre. */
+export const CheckoutRequest = z.object({
+  payments: z.array(z.object({ method: PaymentMethodId, amount: z.number().int().positive() })).min(1).max(5),
+  tip: z.number().int().min(0).default(0),
+  terminalId: uuid.optional(),
+});
+export type CheckoutRequest = z.input<typeof CheckoutRequest>;
+
+export const TerminalEventRequest = z.object({ outcome: z.enum(['authorised', 'declined']) });
+export const SettleRequest = z.object({ method: PaymentMethodId });
+
+export type TerminalAttemptStatus = 'sent_to_terminal' | 'authorised' | 'declined' | 'cancelled' | 'unknown';
+export interface TerminalAttemptDto {
+  id: string; terminalId: string; bookingId: string; method: PaymentMethodId; methodName: string; amount: MoneyDto;
+  status: TerminalAttemptStatus; reference: string | null; saleId: string | null; customer: string | null; createdAt: string;
+}
+export interface TerminalDto { id: string; name: string; provider: string; current: TerminalAttemptDto | null }
+
+export interface SaleDto {
+  id: string; number: number; at: string; bookingId: string | null; customer: string | null;
+  total: MoneyDto; tip: MoneyDto; appliedPrepayment: MoneyDto; change: MoneyDto;
+  lines: Array<{ name: string; gross: MoneyDto }>;
+  payments: Array<{ method: PaymentMethodId; amount: MoneyDto; at: string }>;
+}
+
+export type CheckoutResponse =
+  | { kind: 'completed'; sale: SaleDto }
+  | { kind: 'awaiting_terminal'; attempt: TerminalAttemptDto };
+
+export interface DayReportDto {
+  date: string;
+  sales: SaleDto[];
+  totals: { sales: MoneyDto; tips: MoneyDto; vat: MoneyDto };
+  byMethod: Array<{
+    method: PaymentMethodId; name: string; channel: 'online' | 'terminal' | 'manual'; account: string;
+    count: number; amount: MoneyDto; unsettled: MoneyDto;
+  }>;
+  accounts: Array<{ code: string; name: string; kind: 'asset' | 'liability' | 'revenue' | 'expense'; holding: boolean; balance: MoneyDto }>;
+  journal: Array<{
+    id: string; number: number; at: string; kind: 'prepayment' | 'sale' | 'settlement'; text: string; bookingId: string | null;
+    lines: Array<{ account: string; accountName: string; debit: MoneyDto; credit: MoneyDto }>;
+  }>;
+}

@@ -1,17 +1,21 @@
 import type { Money } from '@lightbook/domain';
 
 /**
- * DRAFT ONLY: stand-in for the PaymentProvider interface (docs/07, ADR-0005).
- * Always approves. Production uses a real provider (e.g. Adyen/Stripe online):
- * the client pays on the provider's page, the result arrives as a webhook into
- * `inbox_events`, and only then is the booking confirmed.
+ * DRAFT ONLY: stand-ins for the PaymentProvider interface (docs/07, ADR-0005).
+ * They always approve. In production:
+ * - online: the customer pays on the provider's page; the result arrives as a
+ *   webhook into `inbox_events`, and only then is the booking confirmed;
+ * - terminal: the sale is pushed to the physical terminal via the provider's
+ *   cloud API (Adyen Terminal API / Nexi Connect@Cloud / Vipps MobilePay
+ *   ePayment), guarded by a PaymentTerminal Durable Object; a timeout leads to
+ *   status `unknown` and a status request, never an automatic retry.
  */
-export interface OnlinePaymentResult {
+export interface ProviderResult {
   status: 'authorised' | 'refused';
   reference: string;
   amount: Money;
 }
 
-export function chargeTestCard(amount: Money, idempotencyKey: string): OnlinePaymentResult {
+export function chargeTestCard(amount: Money, idempotencyKey: string): ProviderResult {
   return { status: 'authorised', reference: `test_${idempotencyKey.slice(0, 12)}`, amount };
 }

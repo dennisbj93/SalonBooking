@@ -10,6 +10,16 @@ booking → salg (sale) → betalingsforsøg → betaling → kvittering
 
 Hvert led har en reference til det forrige og et fælles `correlation_id`. Fra et bilag i e-conomic kan man klikke tilbage til dagsopgørelsen i vores system og derfra til hvert salg, hver betaling og hver booking.
 
+## I udkastet (december 2026)
+
+Udkastet har en første, kørende version af kæden *betaling → postering → udbetaling*:
+
+- **Betalingsmåder** (`packages/domain/src/accounting/ledger.ts`): onlinebetaling (online), kort på terminal og MobilePay (integreret terminal), kontant, kort på ekstern terminal og bankoverførsel (manuel). Hver betalingsmåde har sin **beholdningskonto**, hvor pengene står, indtil de er i banken: Kasse (kontanter), Tilgodehavende kortindløser, Tilgodehavende MobilePay, Tilgodehavende onlinebetalinger, Tilgodehavende ekstern terminal. Bankoverførsel går direkte til Bank.
+- **Bogføring i samme øjeblik som betalingen.** Et depositum online bogføres som *Dr. tilgodehavende online / Kr. forudbetalinger fra kunder* (gæld). Ved salget flyttes depositummet fra gælden ind i salget, hver betaling debiterer sin beholdningskonto, og der krediteres salg af ydelser, udgående moms (pr. momssats) og drikkepenge (gæld til medarbejdere, ikke omsætning). En udbetaling fra indløseren (eller kontanter indsat i banken) tømmer beholdningskontoen: *Dr. bank + Dr. gebyr / Kr. beholdningskonto*.
+- **Terminalflow.** Kassen sender beløbet til en bestemt terminal (`POST /api/v1/bookings/:id/checkout` → 202 og et betalingsforsøg i status `sent_to_terminal`). Intet bogføres, før terminalen melder tilbage. Godkendt → salg, betalinger, postering og status "gennemført" i én enhed. Afvist eller annulleret → intet bogføres, og man kan prøve igen. Højst ét aktivt forsøg pr. terminal og pr. booking. Delbetaling (fx kontant + resten på kort) afsluttes samlet, når terminalen har godkendt. Kontant kan overstige beløbet; forskellen er byttepenge og bogføres ikke.
+- **Database** (`0002_payments_accounting.sql`): `sales`, `sale_lines`, `payments`, `terminal_attempts`, `settlements`, `journal_entries`, `journal_lines`. En udskudt constraint-trigger afviser enhver postering, der ikke balancerer; journal og salg er append-only for app-rollen; partielle unikke indeks sikrer ét aktivt terminalforsøg pr. terminal og pr. booking.
+- **Forenklet:** terminalen og onlinebetalingen er testudbydere (en "testterminal" i admin simulerer den fysiske NFC-terminal). Gebyrer ved simuleret udbetaling er eksempler. Eksport til e-conomic/Dinero/Billy er kun en outbox-besked (`accounting.journal_entry_posted`). Refusion/kreditnota, kasseoptælling (Z-rapport) og gavekort mangler.
+
 ## Del 1: Betalinger
 
 ### Udbyder-uafhængigt interface

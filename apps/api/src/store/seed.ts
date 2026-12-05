@@ -1,5 +1,6 @@
-import { addDays, isoWeekday, kr, localToEpoch, MINUTE, todayIn, type ServiceSegmentDef } from '@lightbook/domain';
+import { addDays, isoWeekday, kr, localToEpoch, MINUTE, money, startOfLocalDay, todayIn, type PaymentMethod, type ServiceSegmentDef } from '@lightbook/domain';
 import { createBooking, primaryLocation, type Ctx } from '../modules/booking/service';
+import { checkoutBooking, handleTerminalResult, recordOnlinePrepayment, settle } from '../modules/payments/service';
 import { MemoryStore } from './memory';
 import type { Service, Staff } from './types';
 
@@ -11,6 +12,7 @@ export const DEMO_TENANT_ID = '01938a6e-0000-7000-8000-000000000001';
 export const DEMO_SLUG = 'salon-nord';
 const LOC = '01938a6e-0000-7000-8000-0000000000a1';
 const TZ = 'Europe/Copenhagen';
+export const DEMO_TERMINAL_ID = '01938a6e-0000-7000-800c-000000000001';
 
 const seg = (label: string, minutes: number, blocksStaff: boolean, resourceType: string | null): ServiceSegmentDef => ({
   label, minutes, blocksStaff, resourceType,
@@ -98,7 +100,13 @@ export function createDemoStore(now: number = Date.now()): MemoryStore {
   staff('Sofie Lund', 'Frisør', '#7c6f9c', weekdays(540, 1020), [dameklip.id, herreklip.id, boerneklip.id, farveKlip.id, bundfarve.id, striber.id, vaskFoen.id]);
   staff('Jonas Berg', 'Barber', '#4f6f86', weekdays(570, 1050, [540, 900]), [herreklip.id, boerneklip.id, skaeg.id, herreSkaeg.id]);
 
+  store.terminals.push(
+    { tenantId: T, id: DEMO_TERMINAL_ID, locationId: LOC, name: 'Terminal ved disken', provider: 'test' },
+    { tenantId: T, id: id('0c'), locationId: LOC, name: 'Terminal ved vask', provider: 'test' },
+  );
+
   seedBookings(store, now, { dameklip, herreklip, boerneklip, farveKlip, bundfarve, striber, vaskFoen, skaeg, herreSkaeg });
+  seedCheckouts(store, now);
   store.outbox.length = 0;
   store.audit.length = 0;
   return store;
@@ -157,6 +165,43 @@ function book(ctx: Ctx, store: MemoryStore, services: Service[], staffId: string
     customer: { name: `${first} ${last}`, phone },
   });
   if (!res.ok) return null;
-  res.value.prepaymentPaid = res.value.prepaymentRequired; // seeded online bookings have paid their deposit
+  if (res.value.prepaymentRequired.amount > 0) {
+    // Seeded online bookings paid their deposit some days before.
+    const at = Math.min(start - 2 * 24 * 60 * MINUTE, ctx.now + Math.floor(rnd() * 5 * 24 * 60) * MINUTE);
+    const paid = recordOnlinePrepayment(ctx, res.value, at);
+    if (paid.ok) res.value.prepaymentPaid = paid.value.amount;
+  }
   return res.value;
+}
+
+/**
+ * Finished visits (yesterday and earlier today) are paid at the desk through the
+ * same checkout code as the app, and yesterday's money has been paid out.
+ */
+function seedCheckouts(store: MemoryStore, now: number) {
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+  const ctx: Ctx = { store, tenantId: DEMO_TENANT_ID, now, actor: 'seed' };
+  const done = store.bookings.filter((b) => b.status === 'booked' && b.end <= now).sort((a, b) => a.end - b.end);
+  for (const b of done) {
+    const due = b.price.amount - b.prepaymentPaid.amount;
+    const tip = rnd() < 0.2 ? (rnd() < 0.5 ? 2000 : 5000) : 0;
+    const r = rnd();
+    const method: PaymentMethod = r < 0.55 ? 'terminal_card' : r < 0.75 ? 'mobilepay' : r < 0.9 ? 'cash' : r < 0.95 ? 'external_card' : 'bank_transfer';
+    const amount = method === 'cash' ? Math.ceil((due + tip) / 10000) * 10000 : due + tip;
+    const at = b.end + Math.floor(rnd() * 5) * MINUTE;
+    const payments = due + tip > 0 ? [{ method, amount: money(amount) }] : [];
+    if (!payments.length) payments.push({ method: 'cash', amount: money(0) });
+    const res = checkoutBooking(ctx, b, { payments: payments.filter((p) => p.amount.amount > 0), tip: money(tip), terminalId: DEMO_TERMINAL_ID }, at);
+    if (res.ok && res.value.kind === 'awaiting_terminal') handleTerminalResult(ctx, res.value.attempt.id, { outcome: 'authorised' }, at + MINUTE);
+  }
+  // Payouts arrive the next morning; yesterday's cash went to the bank at closing.
+  const morning = startOfLocalDay(todayIn(TZ, now), TZ) + 6 * 60 * MINUTE;
+  for (const m of ['terminal_card', 'mobilepay', 'online_card', 'external_card', 'cash'] as const) settle(ctx, m, Math.min(morning, now));
+  // Sequential numbers in time order (they were generated per booking above).
+  const byTime = <T extends { at: number; number: number; tenantId: string }>(xs: T[]) =>
+    xs.filter((x) => x.tenantId === DEMO_TENANT_ID).sort((a, b) => a.at - b.at).forEach((x, i) => (x.number = i + 1));
+  byTime(store.journal);
+  byTime(store.sales);
+  for (const e of store.journal) if (e.kind === 'sale') e.text = `Salg nr. ${store.sales.find((x) => x.id === e.source.id)?.number ?? ''}`;
 }

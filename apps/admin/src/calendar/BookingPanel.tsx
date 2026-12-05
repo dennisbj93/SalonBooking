@@ -6,6 +6,7 @@ import { Icon } from '../Icon';
 import { api } from '../lib/api';
 import { fmtLongDate, fmtTime } from '../lib/time';
 import { reasonText } from './CalendarPage';
+import { CheckoutPanel } from './CheckoutPanel';
 
 interface Props {
   booking: BookingDto;
@@ -21,6 +22,8 @@ export function BookingPanel({ booking, data, onClose, onCancelled, onError }: P
   const pay = booking.payment;
   const staff = data.staff.find((s) => s.id === booking.staffId);
   const [busy, setBusy] = useState(false);
+  const [checkout, setCheckout] = useState(false);
+  const payable = booking.status === 'booked' || booking.status === 'arrived';
 
   async function cancel() {
     setBusy(true);
@@ -47,6 +50,9 @@ export function BookingPanel({ booking, data, onClose, onCancelled, onError }: P
         <button className="btn btn--ghost icon-btn" onClick={onClose} aria-label={t('booking.close')}><Icon name="close" /></button>
       </header>
 
+      {checkout ? (
+        <CheckoutPanel booking={booking} data={data} onBack={() => setCheckout(false)} onPaid={() => undefined} />
+      ) : (<>
       <dl className="facts">
         <div><dt>{t('booking.service')}</dt><dd>{services.map((s) => <div key={s.id}>{s.name}</div>)}</dd></div>
         <div><dt>{t('booking.staff')}</dt><dd>{staff?.displayName}</dd></div>
@@ -84,8 +90,11 @@ export function BookingPanel({ booking, data, onClose, onCancelled, onError }: P
       </ol>
 
       <footer className="panel__foot">
-        <button className="btn btn--danger" disabled={busy} onClick={cancel}>{t('booking.cancel')}</button>
+        {payable && <button className="btn btn--primary" onClick={() => setCheckout(true)}>{t('checkout.start')}</button>}
+        {payable && <button className="btn btn--danger" disabled={busy} onClick={cancel}>{t('booking.cancel')}</button>}
+        {booking.status === 'completed' && <span className="pay pay--paid">{t('booking.sold')}</span>}
       </footer>
+      </>)}
     </aside>
   );
 }

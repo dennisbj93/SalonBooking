@@ -1,17 +1,30 @@
 import { t, type MessageKey } from '@lightbook/i18n';
+import { useEffect, useState } from 'react';
 import { CalendarPage } from './calendar/CalendarPage';
 import { Icon, type IconName } from './Icon';
+import { PosPage } from './pos/PosPage';
+import { TerminalSimulator } from './pos/TerminalSimulator';
 
-const NAV: Array<{ key: MessageKey; icon: IconName; active?: boolean }> = [
-  { key: 'nav.calendar', icon: 'calendar', active: true },
+type Page = 'calendar' | 'kasse';
+const NAV: Array<{ key: MessageKey; icon: IconName; page?: Page }> = [
+  { key: 'nav.calendar', icon: 'calendar', page: 'calendar' },
   { key: 'nav.customers', icon: 'users' },
-  { key: 'nav.pos', icon: 'register' },
+  { key: 'nav.pos', icon: 'register', page: 'kasse' },
   { key: 'nav.services', icon: 'scissors' },
   { key: 'nav.staff', icon: 'staff' },
   { key: 'nav.reports', icon: 'chart' },
 ];
 
+const pageFromHash = (): Page => (window.location.hash === '#kasse' ? 'kasse' : 'calendar');
+
 export function App() {
+  const [page, setPage] = useState<Page>(pageFromHash);
+  useEffect(() => {
+    const onHash = () => setPage(pageFromHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
   return (
     <div className="shell">
       <aside className="sidebar">
@@ -23,10 +36,12 @@ export function App() {
           {NAV.map((item) => (
             <a
               key={item.key}
-              className={`nav__item${item.active ? ' is-active' : ''}`}
-              aria-current={item.active ? 'page' : undefined}
-              aria-disabled={!item.active}
-              title={item.active ? undefined : t('nav.comingSoon')}
+              href={item.page ? `#${item.page === 'kasse' ? 'kasse' : ''}` : undefined}
+              onClick={item.page ? () => setPage(item.page!) : undefined}
+              className={`nav__item${item.page === page ? ' is-active' : ''}`}
+              aria-current={item.page === page ? 'page' : undefined}
+              aria-disabled={!item.page}
+              title={item.page ? undefined : t('nav.comingSoon')}
             >
               <Icon name={item.icon} />
               <span>{t(item.key)}</span>
@@ -52,8 +67,9 @@ export function App() {
         </div>
       </aside>
       <main className="main">
-        <CalendarPage />
+        {page === 'calendar' ? <CalendarPage /> : <PosPage />}
       </main>
+      <TerminalSimulator />
     </div>
   );
 }

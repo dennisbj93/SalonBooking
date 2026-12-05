@@ -183,3 +183,134 @@ export const outbox = pgTable(
 );
 
 export const currentTenant = sql`app.current_tenant()`;
+
+// ---------- 0002_payments_accounting ----------
+const money = (name: string) => bigint(name, { mode: 'number' });
+
+export const paymentTerminals = pgTable(
+  'payment_terminals',
+  {
+    tenantId: tenantId(),
+    id: uuid('id').notNull(),
+    locationId: uuid('location_id').notNull(),
+    name: text('name').notNull(),
+    provider: text('provider').$type<'test' | 'adyen' | 'nexi'>().notNull(),
+    providerTerminalId: text('provider_terminal_id'),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
+);
+
+export const sales = pgTable(
+  'sales',
+  {
+    tenantId: tenantId(),
+    id: uuid('id').notNull(),
+    number: bigint('number', { mode: 'number' }).notNull(),
+    locationId: uuid('location_id').notNull(),
+    bookingId: uuid('booking_id'),
+    customerId: uuid('customer_id'),
+    totalAmount: money('total_amount').notNull(),
+    tipAmount: money('tip_amount').notNull().default(0),
+    appliedPrepaymentAmount: money('applied_prepayment_amount').notNull().default(0),
+    changeAmount: money('change_amount').notNull().default(0),
+    currency: char('currency', { length: 3 }).notNull().default('DKK'),
+    completedAt: timestamp('completed_at', { withTimezone: true }).notNull().default(sql`now()`),
+    actor: text('actor').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
+);
+
+export const saleLines = pgTable(
+  'sale_lines',
+  {
+    tenantId: tenantId(),
+    saleId: uuid('sale_id').notNull(),
+    position: integer('position').notNull(),
+    serviceId: uuid('service_id'),
+    name: text('name').notNull(),
+    grossAmount: money('gross_amount').notNull(),
+    vatRateBp: integer('vat_rate_bp').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.saleId, t.position] })],
+);
+
+export const settlements = pgTable(
+  'settlements',
+  {
+    tenantId: tenantId(),
+    id: uuid('id').notNull(),
+    method: text('method').notNull(),
+    grossAmount: money('gross_amount').notNull(),
+    feeAmount: money('fee_amount').notNull().default(0),
+    providerReference: text('provider_reference'),
+    settledAt: timestamp('settled_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
+);
+
+export const payments = pgTable(
+  'payments',
+  {
+    tenantId: tenantId(),
+    id: uuid('id').notNull(),
+    method: text('method').notNull(),
+    amount: money('amount').notNull(),
+    currency: char('currency', { length: 3 }).notNull().default('DKK'),
+    status: text('status').notNull(),
+    bookingId: uuid('booking_id'),
+    saleId: uuid('sale_id'),
+    providerReference: text('provider_reference'),
+    settlementId: uuid('settlement_id'),
+    paidAt: timestamp('paid_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
+);
+
+export const terminalAttempts = pgTable(
+  'terminal_attempts',
+  {
+    tenantId: tenantId(),
+    id: uuid('id').notNull(),
+    terminalId: uuid('terminal_id').notNull(),
+    bookingId: uuid('booking_id').notNull(),
+    method: text('method').notNull(),
+    amount: money('amount').notNull(),
+    status: text('status').notNull(),
+    providerReference: text('provider_reference'),
+    pendingCheckout: jsonb('pending_checkout').notNull(),
+    saleId: uuid('sale_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql`now()`),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
+);
+
+export const journalEntries = pgTable(
+  'journal_entries',
+  {
+    tenantId: tenantId(),
+    id: uuid('id').notNull(),
+    number: bigint('number', { mode: 'number' }).notNull(),
+    kind: text('kind').$type<'prepayment' | 'sale' | 'settlement'>().notNull(),
+    text: text('text').notNull(),
+    sourceType: text('source_type').notNull(),
+    sourceId: uuid('source_id').notNull(),
+    bookingId: uuid('booking_id'),
+    postedAt: timestamp('posted_at', { withTimezone: true }).notNull().default(sql`now()`),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
+);
+
+export const journalLines = pgTable(
+  'journal_lines',
+  {
+    tenantId: tenantId(),
+    entryId: uuid('entry_id').notNull(),
+    position: integer('position').notNull(),
+    account: text('account').notNull(),
+    debit: money('debit').notNull().default(0),
+    credit: money('credit').notNull().default(0),
+    vatRateBp: integer('vat_rate_bp'),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.entryId, t.position] })],
+);

@@ -158,3 +158,108 @@ describe('public online booking API', () => {
     expect((await app.request('/public/v1/salons/findes-ikke')).status).toBe(404);
   });
 });
+
+async function bookOnlineWithDeposit() {
+  const salon = (await (await app.request('/public/v1/salons/salon-nord')).json()) as any;
+  const svc = salon.services.find((s: any) => s.name === 'Farve og klip');
+  let day = date;
+  let avail: any = { slots: [] };
+  for (let i = 0; i < 7 && avail.slots.length === 0; i++, day = addDays(day, 1)) {
+    avail = await (await app.request(`/public/v1/salons/salon-nord/availability?serviceIds=${svc.id}&date=${day}`)).json();
+  }
+  const h = (await (await app.request('/public/v1/salons/salon-nord/holds', json({ serviceIds: [svc.id], start: avail.slots[0].start }))).json()) as any;
+  const b = (await (await app.request('/public/v1/salons/salon-nord/bookings',
+    json({ holdId: h.holdId, customer: { name: 'Kasse Kunde', phone: '+4560708090' }, acceptedTerms: true, payment: { method: 'test_card' } }))).json()) as any;
+  return { bookingId: b.id as string, price: svc.price.amount as number };
+}
+
+async function dayReport() {
+  return (await (await app.request(`/api/v1/accounting/day?date=${todayIn(TZ)}`)).json()) as any;
+}
+
+describe('kasse and bookkeeping', () => {
+  it('pushes the rest to the terminal and only books the sale when the customer has paid', async () => {
+    const { bookingId, price } = await bookOnlineWithDeposit();
+    const terminals = ((await (await app.request('/api/v1/terminals')).json()) as any).terminals;
+    const terminalId = terminals[0].id;
+    const rest = price - 30_000; // 1.295 kr − 300 kr deposit
+
+    const before = await dayReport();
+    const res = await app.request(`/api/v1/bookings/${bookingId}/checkout`, json({
+      payments: [{ method: 'cash', amount: 20_000 }, { method: 'terminal_card', amount: rest - 20_000 + 5_000 }], tip: 5_000, terminalId,
+    }));
+    expect(res.status).toBe(202);
+    const { attempt } = (await res.json()) as any;
+    expect(attempt.status).toBe('sent_to_terminal');
+    expect(attempt.amount.amount).toBe(rest - 20_000 + 5_000);
+
+    // Nothing is booked yet, and neither the booking nor the terminal can start a second payment.
+    expect((await dayReport()).journal.length).toBe(before.journal.length);
+    const again = await app.request(`/api/v1/bookings/${bookingId}/checkout`, json({ payments: [{ method: 'terminal_card', amount: rest }], terminalId }));
+    expect(again.status).toBe(409);
+    const busy = ((await (await app.request('/api/v1/terminals')).json()) as any).terminals[0];
+    expect(busy.current.id).toBe(attempt.id);
+
+    // The customer taps the card on the terminal.
+    const ev = await app.request(`/api/v1/terminal-attempts/${attempt.id}/test-event`, json({ outcome: 'authorised' }));
+    expect(((await ev.json()) as any).status).toBe('authorised');
+    // A repeated webhook is a no-op.
+    await app.request(`/api/v1/terminal-attempts/${attempt.id}/test-event`, json({ outcome: 'authorised' }));
+
+    const after = await dayReport();
+    const sales = after.journal.filter((e: any) => e.kind === 'sale' && e.bookingId === bookingId);
+    expect(sales.length).toBe(1);
+    const lines = Object.fromEntries(sales[0].lines.map((l: any) => [l.account, l.debit.amount - l.credit.amount]));
+    expect(lines).toEqual({
+      customer_prepayments: 30_000, cash: 20_000, terminal_receivable: rest - 20_000 + 5_000,
+      sales_services: -(price - price / 5), output_vat: -(price / 5), tips_payable: -5_000,
+    });
+    const debit = after.journal.flatMap((e: any) => e.lines).reduce((a: number, l: any) => a + l.debit.amount - l.credit.amount, 0);
+    expect(debit).toBe(0);
+
+    const cal = (await (await app.request(`/api/v1/calendar?date=${date}`)).json()) as any;
+    expect(cal.bookings.find((b: any) => b.id === bookingId)?.status ?? 'completed').toBe('completed');
+  });
+
+  it('books nothing when the terminal declines, and allows a new attempt', async () => {
+    const { bookingId, price } = await bookOnlineWithDeposit();
+    const terminalId = ((await (await app.request('/api/v1/terminals')).json()) as any).terminals[0].id;
+    const first = ((await (await app.request(`/api/v1/bookings/${bookingId}/checkout`,
+      json({ payments: [{ method: 'terminal_card', amount: price - 30_000 }], terminalId }))).json()) as any).attempt;
+    await app.request(`/api/v1/terminal-attempts/${first.id}/test-event`, json({ outcome: 'declined' }));
+    expect((await dayReport()).sales.find((s: any) => s.bookingId === bookingId)).toBeUndefined();
+
+    const second = await app.request(`/api/v1/bookings/${bookingId}/checkout`,
+      json({ payments: [{ method: 'mobilepay', amount: price - 30_000 }], terminalId }));
+    expect(second.status).toBe(202);
+  });
+
+  it('completes manual payments at once and gives change in cash', async () => {
+    const { bookingId, price } = await bookOnlineWithDeposit();
+    const due = price - 30_000;
+    const res = await app.request(`/api/v1/bookings/${bookingId}/checkout`,
+      json({ payments: [{ method: 'cash', amount: due + 500 }] }));
+    expect(res.status).toBe(201);
+    const { sale } = (await res.json()) as any;
+    expect(sale.change.amount).toBe(500);
+    // The online deposit counts as part of the sale's payment.
+    expect(sale.payments.map((p: any) => [p.method, p.amount.amount])).toEqual([['online_card', 30_000], ['cash', due]]);
+
+    const report = await dayReport();
+    const cash = report.byMethod.find((m: any) => m.method === 'cash');
+    const settle = await app.request('/api/v1/accounting/settlements', json({ method: 'cash' }));
+    expect(settle.status).toBe(201);
+    const after = await dayReport();
+    expect(after.byMethod.find((m: any) => m.method === 'cash').unsettled.amount).toBe(0);
+    expect(after.accounts.find((a: any) => a.code === 'cash').balance.amount).toBe(0);
+    expect(cash.unsettled.amount).toBeGreaterThanOrEqual(due);
+  });
+
+  it('starts exactly one terminal payment when two checkouts race for the same booking', async () => {
+    const { bookingId, price } = await bookOnlineWithDeposit();
+    const terminals = ((await (await app.request('/api/v1/terminals')).json()) as any).terminals;
+    const results = await Promise.all(terminals.map((x: any) => app.request(`/api/v1/bookings/${bookingId}/checkout`,
+      json({ payments: [{ method: 'terminal_card', amount: price - 30_000 }], terminalId: x.id }))));
+    expect(results.map((r: Response) => r.status).sort()).toEqual([202, 409]);
+  });
+});
