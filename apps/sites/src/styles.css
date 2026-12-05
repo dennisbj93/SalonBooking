@@ -86,3 +86,12 @@ body { background: var(--color-bg); font-size: 15px; }
 .chosen__label { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--color-accent); font-weight: 600; }
 .link { border: 0; background: none; color: var(--color-accent); font-weight: 600; padding: 6px 0 6px 6px; font-size: 14px; }
 .cart__text strong { overflow: hidden; text-overflow: ellipsis; }
+
+/* Choose how much to pay now */
+.pay-choice { border: 0; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
+.pay-choice legend { font-size: 14px; font-weight: 600; margin-bottom: var(--space-2); padding: 0; }
+.pay-option { display: flex; gap: var(--space-3); align-items: flex-start; border: 1px solid var(--color-border-strong); border-radius: var(--radius-lg); padding: var(--space-3) var(--space-4); background: var(--color-surface); cursor: pointer; }
+.pay-option input { margin-top: 3px; accent-color: var(--color-accent); width: 18px; height: 18px; flex: none; }
+.pay-option span { display: flex; flex-direction: column; gap: 2px; }
+.pay-option small { color: var(--color-ink-muted); font-size: 13px; }
+.pay-option.is-on { border-color: var(--color-accent); box-shadow: inset 0 0 0 1px var(--color-accent); background: var(--color-accent-soft); }

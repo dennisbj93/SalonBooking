@@ -214,7 +214,7 @@ export function BookingFlow({ slug }: { slug: string }) {
           staffName={staffName(hold.staffId)}
           onBack={back}
           onExpired={() => { setHold(null); setNotice(t('online.holdExpired')); setStep('time'); }}
-          onDone={() => setStep('done')}
+          onDone={(paid) => { setHold({ ...hold, prepayment: paid }); setStep('done'); }}
         />
       )}
 
@@ -354,7 +354,8 @@ interface DetailsProps {
   staffName: string;
   onBack: () => void;
   onExpired: () => void;
-  onDone: () => void;
+  /** With what was actually paid online (the client may have chosen to pay everything). */
+  onDone: (paid: Money) => void;
 }
 
 function DetailsStep({ api, tz, services, hold, staffName, onBack, onExpired, onDone }: DetailsProps) {
@@ -377,21 +378,26 @@ function DetailsStep({ api, tz, services, hold, staffName, onBack, onExpired, on
     return () => clearInterval(id);
   }, [hold.expiresAt, onExpired]);
 
-  const prepay = hold.prepayment as Money;
+  const required = hold.prepayment as Money;
   const total = hold.total as Money;
+  // The client may always pay everything now, e.g. a parent booking for a child who comes alone.
+  const [payFull, setPayFull] = useState(false);
+  const prepay = payFull ? total : required;
   const mustPay = prepay.amount > 0;
+  const canChoose = required.amount < total.amount;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     try {
-      await api.confirm({
+      const res = await api.confirm({
         holdId: hold.holdId, acceptedTerms: true, marketingConsent: marketing,
         customer: { name, phone, ...(email ? { email } : {}) },
         // Draft: built-in test payment. Production: redirect to the payment provider, confirm on webhook.
         ...(mustPay ? { payment: { method: 'test_card' } } : {}),
+        payFull,
       }, key);
-      onDone();
+      onDone((res as { paid?: Money }).paid ?? prepay);
     } catch (err) {
       if (err instanceof PublicApiError && err.status === 409) onExpired();
     } finally {
@@ -412,15 +418,7 @@ function DetailsStep({ api, tz, services, hold, staffName, onBack, onExpired, on
         <div>{fmtDay(dateOf(hold.start, tz), { weekday: 'long', day: 'numeric', month: 'long' })}, {fmtTime(hold.start, tz)}–{fmtTime(hold.end, tz)}</div>
         <div className="muted">{t('online.with', { name: staffName })}</div>
         <div className="summary__price">{t('online.total')}: {formatMoney(total)}</div>
-        {mustPay ? (
-          <div className="prepay">
-            {prepay.amount >= total.amount
-              ? t('online.prepayAllNow', { amount: formatMoney(prepay) })
-              : t('online.prepayDepositNow', { amount: formatMoney(prepay), rest: formatMoney({ amount: total.amount - prepay.amount, currency: 'DKK' }) })}
-          </div>
-        ) : (
-          <div className="prepay prepay--none">{t('online.payInSalon')}</div>
-        )}
+        {!canChoose && <div className="prepay">{t('online.prepayAllNow', { amount: formatMoney(total) })}</div>}
         <div className="timer">{t('online.holdExpires', { time: `${mm}:${ss}` })}</div>
       </div>
       <form className="form" onSubmit={submit}>
@@ -433,6 +431,27 @@ function DetailsStep({ api, tz, services, hold, staffName, onBack, onExpired, on
         <label className="field"><span>{t('booking.email')}</span>
           <input className="input input--lg" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
+        {canChoose && (
+          <fieldset className="pay-choice">
+            <legend>{t('online.howToPay')}</legend>
+            <label className={`pay-option${!payFull ? ' is-on' : ''}`}>
+              <input type="radio" name="pay" checked={!payFull} onChange={() => setPayFull(false)} />
+              <span>
+                <b>{required.amount > 0 ? t('online.payDepositOption', { amount: formatMoney(required) }) : t('online.payInSalonOption')}</b>
+                <small>{required.amount > 0
+                  ? t('online.payRestInSalonHint', { amount: formatMoney({ amount: total.amount - required.amount, currency: 'DKK' }) })
+                  : t('online.payInSalonHint')}</small>
+              </span>
+            </label>
+            <label className={`pay-option${payFull ? ' is-on' : ''}`}>
+              <input type="radio" name="pay" checked={payFull} onChange={() => setPayFull(true)} />
+              <span>
+                <b>{t('online.payFullOption', { amount: formatMoney(total) })}</b>
+                <small>{t('online.payFullHint')}</small>
+              </span>
+            </label>
+          </fieldset>
+        )}
         <label className="check"><input type="checkbox" required checked={terms} onChange={(e) => setTerms(e.target.checked)} /> <span>{t('online.acceptTerms')}</span></label>
         <label className="check"><input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} /> <span>{t('online.marketingConsent')}</span></label>
         {mustPay && (

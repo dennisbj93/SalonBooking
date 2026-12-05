@@ -42,8 +42,8 @@ function enqueue(ctx: PayCtx, topic: string, payload: unknown) {
 }
 
 /** Online prepayment/deposit for a booking: payment + journal (Dr clearing / Cr customer prepayments). */
-export function recordOnlinePrepayment(ctx: PayCtx, booking: Booking, at = ctx.now): PayResult<Payment> {
-  const result = chargeTestCard(booking.prepaymentRequired, booking.id);
+export function recordOnlinePrepayment(ctx: PayCtx, booking: Booking, at = ctx.now, amount = booking.prepaymentRequired): PayResult<Payment> {
+  const result = chargeTestCard(amount, booking.id);
   if (result.status !== 'authorised') return { ok: false, status: 422, error: 'payment_refused' };
   const payment: Payment = {
     tenantId: ctx.tenantId, id: uuidv7(at), kind: 'payment', refundOf: null, method: 'online_card', amount: result.amount, status: 'captured',

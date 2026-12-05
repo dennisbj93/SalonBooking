@@ -152,7 +152,8 @@ export function CheckoutPanel({ booking, data, onBack, onPaid }: {
         </div>
       </div>
 
-      {rows.map((row, i) => (
+      {due === 0 && <div className="info">{t('checkout.paidInFull')}</div>}
+      {due > 0 && rows.map((row, i) => (
         <div key={i} className="pay-row">
           <div className="field__label">{split ? `${t('checkout.method')} ${i + 1}` : t('checkout.chooseMethod')}</div>
           <div className="method-grid">
@@ -175,7 +176,7 @@ export function CheckoutPanel({ booking, data, onBack, onPaid }: {
           )}
         </div>
       ))}
-      {rows.length < 3 && (
+      {due > 0 && rows.length < 3 && (
         <button className="link-btn" onClick={() => setRows(split ? [...rows, { method: 'cash', amount: Math.max(0, due - offered) }]
           : [{ method: 'terminal_card', amount: due }, { method: 'cash', amount: 0 }])}>
           {t('checkout.split')}
@@ -189,7 +190,10 @@ export function CheckoutPanel({ booking, data, onBack, onPaid }: {
 
       <div className="checkout__actions">
         <button className="btn btn--ghost" onClick={onBack}>{t('checkout.back')}</button>
-        {split && (
+        {due === 0 && (
+          <button className="btn btn--primary" disabled={busy} onClick={() => void submit([], {})}>{t('checkout.finishVisit')}</button>
+        )}
+        {due > 0 && split && (
           <button className="btn btn--primary" disabled={!validSplit || busy} onClick={() => setConfirming(true)}>
             {t('checkout.payAmount', { amount: kr(due) })}
           </button>

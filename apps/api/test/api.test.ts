@@ -354,6 +354,28 @@ describe('kasse and bookkeeping', () => {
     expect((await app.request('/api/v1/invoices/00000000-0000-7000-8000-000000000000')).status).toBe(404);
   });
 
+  it('lets the client pay a booking in full online even when nothing is required, and checks out with nothing left to pay', async () => {
+    const salon = (await (await app.request('/public/v1/salons/salon-nord')).json()) as any;
+    const svc = salon.services.find((s: any) => s.name === 'Børneklip (under 12 år)');
+    expect(svc.prepayment.mode).toBe('none');
+    let avail: any = { slots: [] };
+    for (let i = 0, day = date; i < 7 && avail.slots.length === 0; i++, day = addDays(day, 1)) {
+      avail = await (await app.request(`/public/v1/salons/salon-nord/availability?serviceIds=${svc.id}&date=${day}`)).json();
+    }
+    const h = (await (await app.request('/public/v1/salons/salon-nord/holds', json({ serviceIds: [svc.id], start: avail.slots[0].start }))).json()) as any;
+    expect(h.prepayment.amount).toBe(0);
+    const confirm = (body: object) => app.request('/public/v1/salons/salon-nord/bookings',
+      json({ holdId: h.holdId, customer: { name: 'Mor til Emil', phone: '+4560708091' }, acceptedTerms: true, payFull: true, ...body }));
+    expect((await confirm({})).status).toBe(422); // payFull needs a payment
+    const b = (await (await confirm({ payment: { method: 'test_card' } })).json()) as any;
+    expect(b.paid.amount).toBe(svc.price.amount);
+
+    const res = await app.request(`/api/v1/bookings/${b.id}/checkout`, json({ payments: [] }));
+    expect(res.status).toBe(201);
+    const sale = ((await res.json()) as any).sale;
+    expect([sale.total.amount, sale.appliedPrepayment.amount, sale.payments.length]).toEqual([svc.price.amount, svc.price.amount, 1]);
+  });
+
   it('keeps a deposit as a no-show fee, or refunds it when the salon cancels', async () => {
     const first = await bookOnlineWithDeposit();
     const fee = (await (await app.request(`/api/v1/bookings/${first.bookingId}/no-show`, json({ keepDeposit: true }))).json()) as any;

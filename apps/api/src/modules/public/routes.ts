@@ -87,7 +87,7 @@ publicRoutes.post('/salons/:slug/bookings', tenantScope, zValidator('json', Publ
   const body = c.req.valid('json');
   const ctx = ctxOf(c);
   const res = booking.confirmHold(ctx, body.holdId, {
-    customer: body.customer, note: body.note, marketingConsent: body.marketingConsent, payment: body.payment,
+    customer: body.customer, note: body.note, marketingConsent: body.marketingConsent, payment: body.payment, payFull: body.payFull,
   });
   if (!res.ok) {
     const { ok: _ok, status, ...rest } = res;

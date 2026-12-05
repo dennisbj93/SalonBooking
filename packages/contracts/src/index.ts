@@ -193,6 +193,8 @@ export const PublicConfirmRequest = z.object({
   marketingConsent: z.boolean().default(false),
   /** Required when the hold has a prepayment. Draft: only the built-in test provider. */
   payment: z.object({ method: z.enum(['test_card']) }).optional(),
+  /** The client may always choose to pay the whole booking up front (e.g. a parent booking for a child). */
+  payFull: z.boolean().default(false),
 });
 export type PublicConfirmRequest = z.infer<typeof PublicConfirmRequest>;
 
@@ -221,7 +223,8 @@ export type PaymentMethodId = z.infer<typeof PaymentMethodId>;
 
 /** Amounts in øre. */
 export const CheckoutRequest = z.object({
-  payments: z.array(z.object({ method: PaymentMethodId, amount: z.number().int().positive() })).min(1).max(5),
+  /** Empty when the booking was paid in full online and there is no tip. */
+  payments: z.array(z.object({ method: PaymentMethodId, amount: z.number().int().positive() })).max(5),
   tip: z.number().int().min(0).default(0),
   terminalId: uuid.optional(),
   /** MobilePay: the customer's mobile number the payment request is sent to. */

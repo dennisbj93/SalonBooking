@@ -319,16 +319,19 @@ export function confirmHold(
   req: {
     customer: { name: string; phone: string; email?: string | undefined }; note?: string | undefined; marketingConsent: boolean;
     payment?: { method: 'test_card' } | undefined;
+    /** Pay the whole booking now instead of only what the services require. */
+    payFull?: boolean | undefined;
   },
 ): Result<Booking> {
   const hold = ctx.store.booking(ctx.tenantId, holdId);
   if (!hold || hold.status !== 'held') return { ok: false, status: 404, error: 'hold_not_found' };
   if ((hold.holdExpiresAt ?? 0) <= ctx.now) return { ok: false, status: 409, error: 'hold_expired' };
   let paid = hold.prepaymentPaid;
-  if (hold.prepaymentRequired.amount > paid.amount) {
+  const toPay = req.payFull ? hold.price : hold.prepaymentRequired;
+  if (toPay.amount > paid.amount) {
     if (!req.payment) return { ok: false, status: 422, error: 'payment_required' };
     // Payment + journal entry: Dr online clearing / Cr customer prepayments (a liability until the visit).
-    const result = recordOnlinePrepayment(ctx, hold);
+    const result = recordOnlinePrepayment(ctx, hold, ctx.now, money(toPay.amount - paid.amount));
     if (!result.ok) return { ok: false, status: 422, error: result.error };
     paid = result.value.amount;
   }
