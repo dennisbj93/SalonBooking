@@ -1,5 +1,5 @@
 {
-  "name": "@salon/domain",
+  "name": "@lightbooking/domain",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -12,7 +12,7 @@
     "temporal-polyfill": "^0.3.0"
   },
   "devDependencies": {
-    "@salon/config": "workspace:*",
+    "@lightbooking/config": "workspace:*",
     "vitest": "^4.0.0"
   }
 }

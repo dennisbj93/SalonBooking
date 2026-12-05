@@ -1,6 +1,6 @@
-import type { BookingDto, CalendarDayDto } from '@salon/contracts';
-import { formatMoney, money } from '@salon/domain';
-import { t, type MessageKey } from '@salon/i18n';
+import type { BookingDto, CalendarDayDto } from '@lightbooking/contracts';
+import { formatMoney, money } from '@lightbooking/domain';
+import { t, type MessageKey } from '@lightbooking/i18n';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Icon } from '../Icon';
 import { api, ApiRequestError } from '../lib/api';

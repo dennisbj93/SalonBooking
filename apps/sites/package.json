@@ -1,5 +1,5 @@
 {
-  "name": "@salon/sites",
+  "name": "@lightbooking/sites",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -10,15 +10,15 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@salon/contracts": "workspace:*",
-    "@salon/domain": "workspace:*",
-    "@salon/i18n": "workspace:*",
-    "@salon/ui": "workspace:*",
+    "@lightbooking/contracts": "workspace:*",
+    "@lightbooking/domain": "workspace:*",
+    "@lightbooking/i18n": "workspace:*",
+    "@lightbooking/ui": "workspace:*",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
   "devDependencies": {
-    "@salon/config": "workspace:*",
+    "@lightbooking/config": "workspace:*",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.1.0",

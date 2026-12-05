@@ -1,4 +1,4 @@
-# Salonsystemet
+# lightbooking
 
 Multi-tenant SaaS-platform til frisør- og behandlingsbranchen, bygget på Cloudflare Workers.
 

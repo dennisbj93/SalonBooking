@@ -1,1 +1,1 @@
-{ "name": "@salon/config", "version": "0.0.0", "private": true, "files": ["tsconfig.base.json"] }
+{ "name": "@lightbooking/config", "version": "0.0.0", "private": true, "files": ["tsconfig.base.json"] }

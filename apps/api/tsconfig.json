@@ -1,5 +1,5 @@
 {
-  "extends": "@salon/config/tsconfig.base.json",
+  "extends": "@lightbooking/config/tsconfig.base.json",
   "compilerOptions": { "types": ["@cloudflare/workers-types"] },
   "include": ["src", "test"]
 }

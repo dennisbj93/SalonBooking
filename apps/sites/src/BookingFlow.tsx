@@ -1,6 +1,6 @@
-import type { PublicHoldDto, PublicSalonDto, ServiceDto, SlotDto } from '@salon/contracts';
-import { formatMoney, type Money } from '@salon/domain';
-import { t } from '@salon/i18n';
+import type { PublicHoldDto, PublicSalonDto, ServiceDto, SlotDto } from '@lightbooking/contracts';
+import { formatMoney, type Money } from '@lightbooking/domain';
+import { t } from '@lightbooking/i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { PublicApiError, publicApi } from './api';
 

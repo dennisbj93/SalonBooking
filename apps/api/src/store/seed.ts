@@ -1,4 +1,4 @@
-import { addDays, isoWeekday, kr, localToEpoch, MINUTE, todayIn, type ServiceSegmentDef } from '@salon/domain';
+import { addDays, isoWeekday, kr, localToEpoch, MINUTE, todayIn, type ServiceSegmentDef } from '@lightbooking/domain';
 import { createBooking, primaryLocation, type Ctx } from '../modules/booking/service';
 import { MemoryStore } from './memory';
 import type { Service, Staff } from './types';

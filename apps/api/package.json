@@ -1,5 +1,5 @@
 {
-  "name": "@salon/api",
+  "name": "@lightbooking/api",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -11,15 +11,15 @@
   },
   "dependencies": {
     "@hono/zod-validator": "^0.7.0",
-    "@salon/contracts": "workspace:*",
-    "@salon/db": "workspace:*",
-    "@salon/domain": "workspace:*",
+    "@lightbooking/contracts": "workspace:*",
+    "@lightbooking/db": "workspace:*",
+    "@lightbooking/domain": "workspace:*",
     "hono": "^4.10.0",
     "zod": "^4.1.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261201.1",
-    "@salon/config": "workspace:*",
+    "@lightbooking/config": "workspace:*",
     "vitest": "^4.0.0",
     "wrangler": "^4.50.0"
   }

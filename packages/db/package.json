@@ -1,5 +1,5 @@
 {
-  "name": "@salon/db",
+  "name": "@lightbooking/db",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -9,5 +9,5 @@
     "drizzle-orm": "^0.45.0",
     "postgres": "^3.4.7"
   },
-  "devDependencies": { "@salon/config": "workspace:*" }
+  "devDependencies": { "@lightbooking/config": "workspace:*" }
 }

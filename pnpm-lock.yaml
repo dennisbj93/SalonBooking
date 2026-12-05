@@ -17,16 +17,16 @@ importers:
 
   apps/admin:
     dependencies:
-      '@salon/contracts':
+      '@lightbooking/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
-      '@salon/domain':
+      '@lightbooking/domain':
         specifier: workspace:*
         version: link:../../packages/domain
-      '@salon/i18n':
+      '@lightbooking/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
-      '@salon/ui':
+      '@lightbooking/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       react:
@@ -36,7 +36,7 @@ importers:
         specifier: ^19.2.0
         version: 19.3.1(react@19.3.1)
     devDependencies:
-      '@salon/config':
+      '@lightbooking/config':
         specifier: workspace:*
         version: link:../../packages/config
       '@types/react':
@@ -57,13 +57,13 @@ importers:
       '@hono/zod-validator':
         specifier: ^0.7.0
         version: 0.7.6(hono@4.13.23)(zod@4.6.7)
-      '@salon/contracts':
+      '@lightbooking/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
-      '@salon/db':
+      '@lightbooking/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@salon/domain':
+      '@lightbooking/domain':
         specifier: workspace:*
         version: link:../../packages/domain
       hono:
@@ -76,7 +76,7 @@ importers:
       '@cloudflare/workers-types':
         specifier: ^5.20261201.1
         version: 5.20261203.1
-      '@salon/config':
+      '@lightbooking/config':
         specifier: workspace:*
         version: link:../../packages/config
       vitest:
@@ -88,16 +88,16 @@ importers:
 
   apps/sites:
     dependencies:
-      '@salon/contracts':
+      '@lightbooking/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
-      '@salon/domain':
+      '@lightbooking/domain':
         specifier: workspace:*
         version: link:../../packages/domain
-      '@salon/i18n':
+      '@lightbooking/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
-      '@salon/ui':
+      '@lightbooking/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       react:
@@ -107,7 +107,7 @@ importers:
         specifier: ^19.2.0
         version: 19.3.1(react@19.3.1)
     devDependencies:
-      '@salon/config':
+      '@lightbooking/config':
         specifier: workspace:*
         version: link:../../packages/config
       '@types/react':
@@ -131,7 +131,7 @@ importers:
         specifier: ^4.1.0
         version: 4.6.7
     devDependencies:
-      '@salon/config':
+      '@lightbooking/config':
         specifier: workspace:*
         version: link:../config
 
@@ -144,7 +144,7 @@ importers:
         specifier: ^3.4.7
         version: 3.4.10
     devDependencies:
-      '@salon/config':
+      '@lightbooking/config':
         specifier: workspace:*
         version: link:../config
 
@@ -154,7 +154,7 @@ importers:
         specifier: ^0.3.0
         version: 0.3.2
     devDependencies:
-      '@salon/config':
+      '@lightbooking/config':
         specifier: workspace:*
         version: link:../config
       vitest:
@@ -163,7 +163,7 @@ importers:
 
   packages/i18n:
     devDependencies:
-      '@salon/config':
+      '@lightbooking/config':
         specifier: workspace:*
         version: link:../config
 

@@ -11,7 +11,7 @@ Beslutninger, der påvirker arkitektur, plan eller forretning. Status opdateres,
 | 5 | Bogføringsniveau: dagsopgørelse pr. lokation som standard? | Ja, pr. salg som option | Åben |
 | 6 | Første økonomisystem: e-conomic? | Ja (størst udbredelse blandt saloner med bogholder; bedst dokumenteret API) | Åben |
 | 7 | Skal kassen kunne arbejde offline (fx ved internetudfald)? | Ikke i fase 1. Kortterminaler kræver alligevel netværk; kontantsalg offline kan komme senere | Åben |
-| 8 | Produktnavn og domæne? | – | Åben |
+| 8 | Produktnavn og domæne? | – | Navn besluttet 5/12: **lightbooking**. Domæne åbent |
 | 9 | Prismodel og pakker (pr. kalender/medarbejder, SMS-kvote, tilkøb)? | Basis pr. lokation + pr. kalender; SMS efter forbrug | Åben |
 | 10 | Juridisk afklaring: bogføringsloven (registrering?), OCES-signering, gavekortmoms. Hvem er revisor/advokat? | Book et møde i fase 0 | Åben |
 | 11 | Pilotsaloner: har du 3–5 saloner, der vil være med fra fase 1? | Afgørende for at ramme rigtigt | Åben |

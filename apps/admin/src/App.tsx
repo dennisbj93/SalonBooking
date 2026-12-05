@@ -1,4 +1,4 @@
-import { t, type MessageKey } from '@salon/i18n';
+import { t, type MessageKey } from '@lightbooking/i18n';
 import { CalendarPage } from './calendar/CalendarPage';
 import { Icon, type IconName } from './Icon';
 
@@ -45,6 +45,7 @@ export function App() {
               <div className="user__role">Ejer · <span className="demo-badge">{t('app.demoBadge')}</span></div>
             </div>
           </div>
+          <div className="product">{t('app.name')}</div>
         </div>
       </aside>
       <main className="main">

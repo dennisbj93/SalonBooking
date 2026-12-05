@@ -1,6 +1,6 @@
 /** Danish (da-DK) – primary language. Keys are English, grouped by area. */
 export const da = {
-  'app.name': 'Salonsystemet',
+  'app.name': 'lightbooking',
   'app.demoBadge': 'Demo',
 
   'nav.calendar': 'Kalender',
@@ -93,7 +93,7 @@ export const da = {
   'online.step': 'Trin {step} af 4',
   'online.morning': 'Formiddag',
   'online.afternoon': 'Eftermiddag',
-  'online.poweredBy': 'Drevet af Salonsystemet',
+  'online.poweredBy': 'Drevet af lightbooking',
 } as const;
 
 export type MessageKey = keyof typeof da;

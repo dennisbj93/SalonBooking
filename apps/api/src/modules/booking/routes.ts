@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator';
-import { AvailabilityQuery, CreateBookingRequest, isoDate, MoveBookingRequest } from '@salon/contracts';
+import { AvailabilityQuery, CreateBookingRequest, isoDate, MoveBookingRequest } from '@lightbooking/contracts';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../../env';

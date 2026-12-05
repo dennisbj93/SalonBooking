@@ -1,5 +1,5 @@
-import type { BookingDto, CalendarDayDto } from '@salon/contracts';
-import { t } from '@salon/i18n';
+import type { BookingDto, CalendarDayDto } from '@lightbooking/contracts';
+import { t } from '@lightbooking/i18n';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Icon } from '../Icon';
 import { fmtTime, hhmm, minutesInZone } from '../lib/time';

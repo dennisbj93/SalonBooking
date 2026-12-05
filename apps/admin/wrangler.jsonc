@@ -1,6 +1,6 @@
 {
   // Admin SPA served as static assets from Workers (docs/05). API lives on api.<platform>.dk.
-  "name": "salon-admin",
+  "name": "lightbooking-admin",
   "compatibility_date": "2026-11-01",
   "assets": { "directory": "./dist", "not_found_handling": "single-page-application" }
 }

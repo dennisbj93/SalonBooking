@@ -1,4 +1,4 @@
-import type { Money, ServiceSegmentDef } from '@salon/domain';
+import type { Money, ServiceSegmentDef } from '@lightbooking/domain';
 
 /** Row shapes of the data plane (mirrors packages/db/migrations). Times are epoch ms. */
 export interface Tenant { id: string; slug: string; name: string; tagline: string }

@@ -1,4 +1,4 @@
-import { overlaps } from '@salon/domain';
+import { overlaps } from '@lightbooking/domain';
 import type {
   AuditEntry, Booking, Customer, Location, OutboxMessage, Resource, Service, ServiceCategory, Staff, Tenant,
 } from './types';
