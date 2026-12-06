@@ -227,9 +227,8 @@ export type PaymentMethodId = z.infer<typeof PaymentMethodId>;
 
 /** Amounts in øre. */
 export const CheckoutRequest = z.object({
-  /** Empty when the booking was paid in full online and there is no tip. */
+  /** Empty when the booking was paid in full online. */
   payments: z.array(z.object({ method: PaymentMethodId, amount: z.number().int().positive() })).max(5),
-  tip: z.number().int().min(0).default(0),
   terminalId: uuid.optional(),
   /** MobilePay: the customer's mobile number the payment request is sent to. */
   phone: z.string().max(20).optional(),
@@ -250,7 +249,7 @@ export interface TerminalsResponse { terminals: TerminalDto[]; appRequests: Term
 export interface SaleDto {
   id: string; number: number; at: string; bookingId: string | null; customer: string | null;
   kind: 'sale' | 'credit_note'; creditOfNumber: number | null; creditedLines: number[];
-  total: MoneyDto; tip: MoneyDto; appliedPrepayment: MoneyDto; change: MoneyDto;
+  total: MoneyDto; appliedPrepayment: MoneyDto; change: MoneyDto;
   lines: Array<{ name: string; gross: MoneyDto }>;
   payments: Array<{ method: PaymentMethodId; kind: 'payment' | 'refund'; amount: MoneyDto; at: string }>;
 }
@@ -262,7 +261,7 @@ export type CheckoutResponse =
 export interface DayReportDto {
   date: string;
   sales: SaleDto[];
-  totals: { sales: MoneyDto; tips: MoneyDto; vat: MoneyDto };
+  totals: { sales: MoneyDto; vat: MoneyDto };
   byMethod: Array<{
     method: PaymentMethodId; name: string; channel: 'online' | 'terminal' | 'manual'; account: string;
     count: number; amount: MoneyDto; unsettled: MoneyDto;
@@ -301,7 +300,7 @@ export interface InvoiceDto extends InvoiceRowDto {
   bookingId: string | null;
   lines: Array<{ position: number; name: string; gross: MoneyDto; net: MoneyDto; vat: MoneyDto; vatRateBp: number; credited: boolean }>;
   vatByRate: Array<{ rateBp: number; net: MoneyDto; vat: MoneyDto }>;
-  tip: MoneyDto; appliedPrepayment: MoneyDto; change: MoneyDto;
+  appliedPrepayment: MoneyDto; change: MoneyDto;
   payments: Array<{ method: PaymentMethodId; methodName: string; kind: 'payment' | 'refund'; amount: MoneyDto; at: string; reference: string | null }>;
   creditNotes: Array<{ id: string; number: number; total: MoneyDto; at: string }>;
   creditOfId: string | null;

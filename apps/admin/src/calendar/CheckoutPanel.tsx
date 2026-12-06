@@ -7,7 +7,6 @@ import { ApiRequestError, api, notifyChanged } from '../lib/api';
 
 const kr = (amount: number) => formatMoney(money(amount));
 const METHODS: PaymentMethodId[] = ['terminal_card', 'mobilepay', 'cash', 'external_card', 'bank_transfer'];
-const TIPS = [0, 2000, 5000, 10000];
 const LAST_TERMINAL_KEY = 'lightbook.lastTerminal';
 const isTerminal = (m: PaymentMethodId) => PAYMENT_METHODS[m].channel === 'terminal';
 const toKr = (v: string) => Math.round(Number(v.replace(/\./g, '').replace(',', '.')) * 100) || 0;
@@ -25,8 +24,7 @@ export function CheckoutPanel({ booking, data, onBack, onPaid }: {
 }) {
   const services = booking.serviceIds.map((id) => data.services.find((s) => s.id === id)).filter((s) => s !== undefined);
   const deposit = booking.payment.paid.amount;
-  const [tip, setTip] = useState(0);
-  const due = booking.price.amount - deposit + tip;
+  const due = booking.price.amount - deposit;
   const [rows, setRows] = useState<Row[]>([{ method: 'terminal_card', amount: booking.price.amount - deposit }]);
   const [terminals, setTerminals] = useState<TerminalDto[]>([]);
   const [lastTerminal, setLastTerminal] = useState<string | null>(() => localStorage.getItem(LAST_TERMINAL_KEY));
@@ -38,7 +36,7 @@ export function CheckoutPanel({ booking, data, onBack, onPaid }: {
 
   useEffect(() => { void api.terminals().then((r) => setTerminals(r.terminals)); }, []);
 
-  // With one row, the amount follows what is due (also when the tip changes).
+  // With one row, the amount follows what is due.
   useEffect(() => {
     setRows((rs) => (rs.length === 1 ? [{ ...rs[0]!, amount: due }] : rs));
   }, [due]);
@@ -84,7 +82,7 @@ export function CheckoutPanel({ booking, data, onBack, onPaid }: {
       setLastTerminal(via.terminalId);
     }
     try {
-      const res = await api.checkout(booking.id, { payments: final.filter((r) => r.amount > 0), tip, ...via });
+      const res = await api.checkout(booking.id, { payments: final.filter((r) => r.amount > 0), ...via });
       if (res.kind === 'completed') {
         setPhase({ kind: 'done', saleNumber: (res.sale as SaleDto).number });
         notifyChanged();
@@ -138,19 +136,9 @@ export function CheckoutPanel({ booking, data, onBack, onPaid }: {
         <tbody>
           {services.map((s) => <tr key={s.id}><td>{s.name}</td><td>{kr(s.price.amount)}</td></tr>)}
           {deposit > 0 && <tr className="receipt__minus"><td>{t('checkout.deposit')}</td><td>−{kr(deposit)}</td></tr>}
-          {tip > 0 && <tr><td>{t('checkout.tip')}</td><td>{kr(tip)}</td></tr>}
           <tr className="receipt__total"><td>{t('checkout.due')}</td><td>{kr(due)}</td></tr>
         </tbody>
       </table>
-
-      <div className="field">
-        <span className="field__label">{t('checkout.tip')}</span>
-        <div className="chips">
-          {TIPS.map((x) => (
-            <button key={x} className={`chip${tip === x ? ' is-on' : ''}`} onClick={() => setTip(x)}>{x === 0 ? t('checkout.noTip') : kr(x)}</button>
-          ))}
-        </div>
-      </div>
 
       {due === 0 && <div className="info">{t('checkout.paidInFull')}</div>}
       {due > 0 && rows.map((row, i) => (

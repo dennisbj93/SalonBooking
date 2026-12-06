@@ -25,7 +25,7 @@ paymentRoutes.post('/bookings/:id/checkout', tenantScope, zValidator('json', Che
   const body = c.req.valid('json');
   const res = pay.checkoutBooking(ctx, booking, {
     payments: body.payments.map((p) => ({ method: p.method, amount: money(p.amount) })),
-    tip: money(body.tip), terminalId: body.terminalId, phone: body.phone,
+    terminalId: body.terminalId, phone: body.phone,
   });
   if (!res.ok) return c.json(...fail(res));
   return res.value.kind === 'completed'

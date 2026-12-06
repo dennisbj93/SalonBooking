@@ -29,8 +29,10 @@ function route(): { page: Page; invoiceId: string | null } {
 
 export function App() {
   const [{ page, invoiceId }, setRoute] = useState(route);
+  const [menuOpen, setMenuOpen] = useState(false);
   const salon = useSalon();
   const go = (hash: string) => {
+    setMenuOpen(false);
     window.history.pushState(null, '', hash || window.location.pathname + window.location.search);
     setRoute(route());
     document.querySelector('.main')?.scrollTo(0, 0);
@@ -41,6 +43,12 @@ export function App() {
     window.addEventListener('popstate', onHash);
     return () => { window.removeEventListener('hashchange', onHash); window.removeEventListener('popstate', onHash); };
   }, []);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
 
   return (
     <div className="shell">
@@ -73,6 +81,10 @@ export function App() {
               <span>{t(item.key)}</span>
             </a>
           ))}
+          <button type="button" className="nav__item nav__more" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
+            <Icon name="menu" />
+            <span>{t('nav.menu')}</span>
+          </button>
         </nav>
         <div className="nav nav--bottom">
           <a className="nav__item" aria-disabled title={t('nav.comingSoon')}>
@@ -97,6 +109,48 @@ export function App() {
         {page === 'kasse' && <PosPage onOpenInvoice={(id) => go(`#fakturaer/${id}`)} />}
         {page === 'fakturaer' && <InvoicesPage openId={invoiceId} onOpen={(id) => go(id ? `#fakturaer/${id}` : '#fakturaer')} />}
       </main>
+      {menuOpen && (
+        <div className="menu-sheet no-print" role="dialog" aria-modal="true" aria-label={t('nav.menu')}>
+          <div className="menu-sheet__backdrop" onClick={() => setMenuOpen(false)} />
+          <div className="menu-sheet__card">
+            <div className="menu-sheet__head">
+              {salon?.logoUrl ? <img className="menu-sheet__salon" src={salon.logoUrl} alt={salon.name} /> : <strong>{salon?.name ?? ''}</strong>}
+              <button type="button" className="icon-btn btn" aria-label={t('nav.closeMenu')} onClick={() => setMenuOpen(false)}>
+                <Icon name="close" />
+              </button>
+            </div>
+            <nav className="menu-sheet__list">
+              {[...NAV, { key: 'nav.settings' as MessageKey, icon: 'settings' as IconName, page: undefined }].map((item) => (
+                <a
+                  key={item.key}
+                  href={item.page ? `#${item.page === 'calendar' ? '' : item.page}` : undefined}
+                  onClick={item.page ? (e) => { e.preventDefault(); go(item.page === 'calendar' ? '' : `#${item.page}`); } : undefined}
+                  className={`menu-sheet__item${item.page === page ? ' is-active' : ''}`}
+                  aria-current={item.page === page ? 'page' : undefined}
+                  aria-disabled={!item.page}
+                >
+                  <Icon name={item.icon} size={20} />
+                  <span>{t(item.key)}</span>
+                  {!item.page && <small className="menu-sheet__soon">{t('nav.comingSoon')}</small>}
+                </a>
+              ))}
+            </nav>
+            <div className="menu-sheet__foot">
+              <div className="user">
+                <span className="avatar" style={{ background: '#5f7d6b' }}>DB</span>
+                <div>
+                  <div className="user__name">Dennis</div>
+                  <div className="user__role">Ejer · <span className="demo-badge">{t('app.demoBadge')}</span></div>
+                </div>
+              </div>
+              <div className="product logo-block">
+                <img className="logo" src={logoUrl} alt={t('app.name')} />
+                <small className="wordmark__tagline">{t('brand.tagline')}</small>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       <TerminalSimulator />
     </div>
   );

@@ -23,3 +23,4 @@ main { flex: 1; min-height: 0; position: relative; }
   .phone { width: 100%; height: 100%; border: 0; border-radius: 0; box-shadow: none; }
   .hint { display: none; }
 }
+body[data-view='booking'] .bar__logo { display: none; }

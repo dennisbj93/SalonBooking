@@ -61,7 +61,6 @@ export function PosPage({ onOpenInvoice }: { onOpenInvoice: (id: string) => void
           <section className="pos-kpis">
             <div><span>{t('pos.sales')}</span><b>{kr(report.totals.sales)}</b></div>
             <div><span>{t('pos.vat')}</span><b>{kr(report.totals.vat)}</b></div>
-            <div><span>{t('pos.tips')}</span><b>{kr(report.totals.tips)}</b></div>
             <div><span>{t('pos.count')}</span><b>{report.sales.length}</b></div>
           </section>
 

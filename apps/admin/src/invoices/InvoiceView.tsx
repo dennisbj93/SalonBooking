@@ -17,7 +17,7 @@ function asSale(inv: InvoiceDto): SaleDto {
     id: inv.id, number: inv.number, at: inv.at, bookingId: inv.bookingId, customer: inv.customer,
     kind: inv.kind, creditOfNumber: inv.creditOfNumber,
     creditedLines: inv.lines.filter((l) => l.credited).map((l) => l.position),
-    total: inv.total, tip: inv.tip, appliedPrepayment: inv.appliedPrepayment, change: inv.change,
+    total: inv.total, appliedPrepayment: inv.appliedPrepayment, change: inv.change,
     lines: inv.lines.map((l) => ({ name: l.name, gross: l.gross })),
     payments: inv.payments.map((p) => ({ method: p.method, kind: p.kind, amount: p.amount, at: p.at })),
   };
@@ -122,7 +122,6 @@ export function InvoiceView({ id, onOpen }: { id: string; onOpen: (id: string | 
                   </tr>
                 ))}
                 {inv.appliedPrepayment.amount > 0 && <tr><td>{t('invoices.prepaid')}</td><td>{kr(inv.appliedPrepayment.amount)}</td></tr>}
-                {inv.tip.amount > 0 && <tr><td>{t('invoices.tip')}</td><td>{kr(inv.tip.amount)}</td></tr>}
               </tbody>
             </table>
 

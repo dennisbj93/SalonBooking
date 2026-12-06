@@ -34,7 +34,7 @@ Vores position: **Vi bygger kassen, så den opfylder kravene fra dag ét.** Det 
 
 - Priser over for forbrugere vises inkl. moms. Moms beregnes pr. linje og afrundes efter fast regel (dokumenteret i `packages/domain/vat`).
 - Gavekort: enkeltformåls- vs. flerformålsvoucher (se 07). **Afklar** med revisor.
-- Drikkepenge, depositum og no-show-gebyrer: momsbehandling **Afklar** (no-show-gebyr er typisk erstatning uden moms, men det afhænger af vilkårene).
+- Depositum og no-show-gebyrer: momsbehandling **Afklar** (no-show-gebyr er typisk erstatning uden moms, men det afhænger af vilkårene).
 
 ## GDPR
 
