@@ -57,7 +57,6 @@ export function recordOnlinePrepayment(ctx: PayCtx, booking: Booking, at = ctx.n
 
 export interface CheckoutInput {
   payments: Array<{ method: PaymentMethod; amount: Money }>;
-  tip: Money;
   /** Required when a payment uses the card terminal. */
   terminalId?: string | undefined;
   /** Required for MobilePay: the customer's mobile number the request is sent to. */
@@ -74,7 +73,7 @@ interface CheckoutPlan {
 }
 
 /** Validates a checkout and works out change. Writes nothing. */
-function planCheckout(ctx: PayCtx, booking: Booking, input: { payments: CheckoutInput['payments']; tip: Money }): PayResult<CheckoutPlan> {
+function planCheckout(ctx: PayCtx, booking: Booking, input: { payments: CheckoutInput['payments'] }): PayResult<CheckoutPlan> {
   if (!['booked', 'arrived'].includes(booking.status)) return { ok: false, status: 409, error: 'booking_not_payable', detail: booking.status };
   if (ctx.store.sales.some((s) => s.tenantId === ctx.tenantId && s.bookingId === booking.id)) {
     return { ok: false, status: 409, error: 'already_paid' };
@@ -89,7 +88,7 @@ function planCheckout(ctx: PayCtx, booking: Booking, input: { payments: Checkout
   });
   const total = sumMoney(lines.map((l) => l.gross));
   const applied = booking.prepaymentPaid;
-  const due = total.amount - applied.amount + input.tip.amount;
+  const due = total.amount - applied.amount;
   const offered = input.payments.reduce((a, p) => a + p.amount.amount, 0);
   const cash = input.payments.filter((p) => p.method === 'cash').reduce((a, p) => a + p.amount.amount, 0);
   const change = offered - due;
@@ -108,15 +107,15 @@ function planCheckout(ctx: PayCtx, booking: Booking, input: { payments: Checkout
 
 /** Sale + payments + journal entry + booking status, as one atomic unit. */
 function commitSale(
-  ctx: PayCtx, booking: Booking, plan: CheckoutPlan, tip: Money, refs: Partial<Record<number, string>>, at: number,
+  ctx: PayCtx, booking: Booking, plan: CheckoutPlan, refs: Partial<Record<number, string>>, at: number,
 ): Sale {
   const number = ctx.store.sales.filter((s) => s.tenantId === ctx.tenantId).length + 1;
   const sale: Sale = {
     tenantId: ctx.tenantId, id: uuidv7(at), number, bookingId: booking.id, customerId: booking.customerId,
-    lines: plan.lines, total: plan.total, tip, appliedPrepayment: plan.applied, change: money(plan.change), at, actor: ctx.actor,
+    lines: plan.lines, total: plan.total, appliedPrepayment: plan.applied, change: money(plan.change), at, actor: ctx.actor,
     kind: 'sale', creditOf: null, creditsLines: [],
   };
-  const draft = postSale({ lines: plan.lines, appliedPrepayment: plan.applied, tip, payments: plan.kept, text: `Salg nr. ${number}` });
+  const draft = postSale({ lines: plan.lines, appliedPrepayment: plan.applied, payments: plan.kept, text: `Salg nr. ${number}` });
   ctx.store.sales.push(sale);
   // The deposit taken online is now consumed by this sale.
   for (const p of openDeposits(ctx, booking.id)) p.saleId = sale.id;
@@ -148,7 +147,7 @@ export function checkoutBooking(ctx: PayCtx, booking: Booking, input: CheckoutIn
   const plan = planCheckout(ctx, booking, input);
   if (!plan.ok) return plan;
   const integrated = plan.value.kept.filter((p) => isIntegrated(p.method));
-  if (integrated.length === 0) return { ok: true, value: { kind: 'completed', sale: commitSale(ctx, booking, plan.value, input.tip, {}, at) } };
+  if (integrated.length === 0) return { ok: true, value: { kind: 'completed', sale: commitSale(ctx, booking, plan.value, {}, at) } };
   if (integrated.length > 1) return { ok: false, status: 422, error: 'one_terminal_payment_per_checkout' };
   const pay = integrated[0]!;
   const viaApp = PAYMENT_METHODS[pay.method].channel === 'app';
@@ -166,7 +165,7 @@ export function checkoutBooking(ctx: PayCtx, booking: Booking, input: CheckoutIn
   const attempt: TerminalAttempt = {
     tenantId: ctx.tenantId, id: uuidv7(at), terminalId: terminal?.id ?? null, phone, bookingId: booking.id, method: pay.method, amount: pay.amount,
     status: 'sent_to_terminal', reference: null, createdAt: at, completedAt: null, saleId: null,
-    pending: { payments: input.payments, tip: input.tip },
+    pending: { payments: input.payments },
   };
   ctx.store.terminalAttempts.push(attempt);
   // Production: provider.startTerminalPayment() → Adyen Terminal API / Nexi Connect@Cloud,
@@ -200,7 +199,7 @@ export function handleTerminalResult(
   }
   const idx = plan.value.kept.findIndex((p) => isIntegrated(p.method));
   const ref = result.reference ?? `${attempt.phone ? 'mp' : 'trm'}_${attempt.id.slice(-12)}`;
-  const sale = commitSale(ctx, booking, plan.value, attempt.pending.tip, { [idx]: ref }, at);
+  const sale = commitSale(ctx, booking, plan.value, { [idx]: ref }, at);
   Object.assign(attempt, { status: 'authorised', completedAt: at, reference: ref, saleId: sale.id });
   return { ok: true, value: attempt };
 }
@@ -336,7 +335,7 @@ export function creditSale(
   const number = mineOf(ctx, ctx.store.sales).length + 1;
   const credit: Sale = {
     tenantId: ctx.tenantId, id: uuidv7(at), number, bookingId: sale.bookingId, customerId: sale.customerId,
-    lines, total: money(amount), tip: money(0), appliedPrepayment: money(0), change: money(0), at, actor: ctx.actor,
+    lines, total: money(amount), appliedPrepayment: money(0), change: money(0), at, actor: ctx.actor,
     kind: 'credit_note', creditOf: sale.id, creditsLines: positions,
   };
   const draft = postCreditNote({ lines, refunds, text: `Kreditnota nr. ${number} til salg nr. ${sale.number}` });
@@ -369,12 +368,12 @@ export function markNoShow(ctx: PayCtx, booking: Booking, input: { keepDeposit: 
     const lines = [{ serviceId: null, name: 'Udeblivelsesgebyr (depositum)', gross: money(deposit), vatRateBp: 2500 }];
     fee = {
       tenantId: ctx.tenantId, id: uuidv7(at), number, bookingId: booking.id, customerId: booking.customerId,
-      lines, total: money(deposit), tip: money(0), appliedPrepayment: money(deposit), change: money(0), at, actor: ctx.actor,
+      lines, total: money(deposit), appliedPrepayment: money(deposit), change: money(0), at, actor: ctx.actor,
       kind: 'sale', creditOf: null, creditsLines: [],
     };
     ctx.store.sales.push(fee);
     for (const p of deposits) p.saleId = fee.id;
-    post(ctx, postSale({ lines, appliedPrepayment: money(deposit), tip: money(0), payments: [], text: `Salg nr. ${number}: udeblivelsesgebyr` }),
+    post(ctx, postSale({ lines, appliedPrepayment: money(deposit), payments: [], text: `Salg nr. ${number}: udeblivelsesgebyr` }),
       { type: 'sale', id: fee.id }, booking.id, at);
   } else if (deposit > 0) {
     const r = refundDeposits(ctx, booking, at);
@@ -433,7 +432,6 @@ export function dayReport(ctx: PayCtx, from: number, to: number) {
     sales: sales.map((x) => toSaleDto(ctx, x)),
     totals: {
       sales: money(sales.reduce((a, s) => a + (s.kind === 'credit_note' ? -s.total.amount : s.total.amount), 0)),
-      tips: money(sales.reduce((a, s) => a + s.tip.amount, 0)),
       vat: money(entries.filter(inDay).flatMap((e) => e.lines).filter((l) => l.account === 'output_vat')
         .reduce((a, l) => a + l.credit - l.debit, 0)),
     },
@@ -455,7 +453,7 @@ export function toSaleDto(ctx: PayCtx, s: Sale) {
     creditOfNumber: s.creditOf ? ctx.store.sales.find((x) => x.id === s.creditOf)?.number ?? null : null,
     creditedLines: s.kind === 'sale' ? creditedLines(ctx, s) : [],
     customer: s.customerId ? ctx.store.customer(ctx.tenantId, s.customerId)?.name ?? null : null,
-    total: s.total, tip: s.tip, appliedPrepayment: s.appliedPrepayment, change: s.change,
+    total: s.total, appliedPrepayment: s.appliedPrepayment, change: s.change,
     lines: s.lines.map((l) => ({ name: l.name, gross: l.gross })),
     payments: ctx.store.payments.filter((p) => p.tenantId === ctx.tenantId && p.saleId === s.id)
       .map((p) => ({ method: p.method, kind: p.kind, amount: p.amount, at: new Date(p.at).toISOString() })),
@@ -514,7 +512,7 @@ export function invoice(ctx: PayCtx, id: string) {
       return { position: i, name: l.name, gross: l.gross, net: money(l.gross.amount - vat), vat: money(vat), vatRateBp: l.vatRateBp, credited: credited.includes(i) };
     }),
     vatByRate: vatOf(s.lines),
-    tip: s.tip, appliedPrepayment: s.appliedPrepayment, change: s.change,
+    appliedPrepayment: s.appliedPrepayment, change: s.change,
     payments: mineOf(ctx, ctx.store.payments).filter((p) => p.saleId === s.id).map((p) => ({
       method: p.method, methodName: PAYMENT_METHODS[p.method].name, kind: p.kind, amount: p.amount,
       at: new Date(p.at).toISOString(), reference: p.providerRef,

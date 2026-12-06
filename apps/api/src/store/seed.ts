@@ -207,14 +207,13 @@ function seedCheckouts(store: MemoryStore, now: number) {
       continue;
     }
     const due = b.price.amount - b.prepaymentPaid.amount;
-    const tip = rnd() < 0.2 ? (rnd() < 0.5 ? 2000 : 5000) : 0;
     const r = rnd();
     const method: PaymentMethod = r < 0.55 ? 'terminal_card' : r < 0.75 ? 'mobilepay' : r < 0.9 ? 'cash' : r < 0.95 ? 'external_card' : 'bank_transfer';
-    const amount = method === 'cash' ? Math.ceil((due + tip) / 10000) * 10000 : due + tip;
+    const amount = method === 'cash' ? Math.ceil(due / 10000) * 10000 : due;
     const at = b.end + Math.floor(rnd() * 5) * MINUTE;
-    const payments = due + tip > 0 ? [{ method, amount: money(amount) }] : [];
+    const payments = due > 0 ? [{ method, amount: money(amount) }] : [];
     if (!payments.length) payments.push({ method: 'cash', amount: money(0) });
-    const res = checkoutBooking(ctx, b, { payments: payments.filter((p) => p.amount.amount > 0), tip: money(tip), terminalId: DEMO_TERMINAL_ID, phone: '+4520000000' }, at);
+    const res = checkoutBooking(ctx, b, { payments: payments.filter((p) => p.amount.amount > 0), terminalId: DEMO_TERMINAL_ID, phone: '+4520000000' }, at);
     if (res.ok && res.value.kind === 'awaiting_terminal') handleTerminalResult(ctx, res.value.attempt.id, { outcome: 'authorised' }, at + MINUTE);
   }
   // One unhappy customer got the last treatment of a combination credited.

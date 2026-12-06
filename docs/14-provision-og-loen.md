@@ -8,7 +8,7 @@ Systemet **beregner provision og samler løngrundlaget** pr. medarbejder pr. lø
 
 ## Hvorfor det hører hjemme i LightBook
 
-- Provisionen afhænger af data, kun vi har: hvem udførte hvilken ydelse, hvem solgte hvilket produkt, rabatter, refusioner og drikkepenge.
+- Provisionen afhænger af data, kun vi har: hvem udførte hvilken ydelse, hvem solgte hvilket produkt, rabatter og refusioner.
 - Medarbejdere vil se deres egen omsætning og forventede provision løbende – en stærk grund til at vælge systemet.
 
 ## Begreber
@@ -20,7 +20,6 @@ Systemet **beregner provision og samler løngrundlaget** pr. medarbejder pr. lø
   - valgfrit **minimumsgrundlag** (provision kun af omsætning over en tærskel, fx en garantiløn ganget med en faktor),
   - valgfri **trappe** (fx 10 % op til X kr., 15 % derover),
   - valgfrit **fradrag for produktforbrug** på behandlinger (kræver lagermodulet).
-- **Drikkepenge** registreres i kassen pr. medarbejder (eller puljes og fordeles) og føres på egen konto, ikke som omsætning (se 07).
 - **Timer**: fra vagtplan/tidsregistrering (fase 4) eller kalenderens arbejdstid som udgangspunkt.
 
 ## Beregning
@@ -35,7 +34,7 @@ Penge i øre, procenter i basispoint, afrunding pr. medarbejder pr. periode (ikk
 
 ## Integration med lønsystemer
 
-`PayrollProvider`-interface i `packages/payroll` med én adapter pr. lønsystem, kørt via outbox og Queue ligesom bogføringen: idempotent, med fejlkø og "send igen". Salonen forbinder sit lønsystem i indstillinger, kobler medarbejdere (vores medarbejder ↔ lønsystemets medarbejdernummer) og lønarter (provision ydelser, provision varer, drikkepenge, timer → lønsystemets koder). Når ejeren/bogholderen godkender en lønperiode, sendes linjerne automatisk.
+`PayrollProvider`-interface i `packages/payroll` med én adapter pr. lønsystem, kørt via outbox og Queue ligesom bogføringen: idempotent, med fejlkø og "send igen". Salonen forbinder sit lønsystem i indstillinger, kobler medarbejdere (vores medarbejder ↔ lønsystemets medarbejdernummer) og lønarter (provision ydelser, provision varer, timer → lønsystemets koder). Når ejeren/bogholderen godkender en lønperiode, sendes linjerne automatisk.
 
 Undersøgt december 2026 – alle fire store danske systemer kan modtage løndata maskinelt:
 
@@ -57,11 +56,11 @@ Kilder: [Danløn API](https://api.danlon.dk/doc), [DataLøn OpenAPI](https://ope
 
 ## Datamodel (udkast)
 
-`commission_rules`, `commission_rule_tiers`, `sale_line_staff_splits`, `tips`, `payroll_periods`, `payroll_runs`, `payroll_lines`, `payroll_wage_type_mappings`, `payroll_exports` (outbox).
+`commission_rules`, `commission_rule_tiers`, `sale_line_staff_splits`, `payroll_periods`, `payroll_runs`, `payroll_lines`, `payroll_wage_type_mappings`, `payroll_exports` (outbox).
 
 ## Fase
 
-- **Fase 1 (pilot):** tilskrivning af medarbejder på hver salgslinje, provisionsrapport pr. periode (satser for ydelser og varer, minimumsgrundlag), drikkepenge pr. medarbejder, CSV-eksport og første lønsystem-integration. Medarbejderens egen omsætning på dashboardet.
+- **Fase 1 (pilot):** tilskrivning af medarbejder på hver salgslinje, provisionsrapport pr. periode (satser for ydelser og varer, minimumsgrundlag), CSV-eksport og første lønsystem-integration. Medarbejderens egen omsætning på dashboardet.
 - **Fase 2:** trapper, delte linjer, fradrag for produktforbrug, låste lønperioder med regulering, flere lønsystem-adaptere.
 - **Fase 4:** timer fra vagtplan/tidsregistrering ind i samme eksport.
 

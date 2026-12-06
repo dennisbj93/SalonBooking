@@ -205,12 +205,12 @@ describe('kasse and bookkeeping', () => {
 
     const before = await dayReport();
     const res = await app.request(`/api/v1/bookings/${bookingId}/checkout`, json({
-      payments: [{ method: 'cash', amount: 20_000 }, { method: 'terminal_card', amount: rest - 20_000 + 5_000 }], tip: 5_000, terminalId,
+      payments: [{ method: 'cash', amount: 20_000 }, { method: 'terminal_card', amount: rest - 20_000 }], terminalId,
     }));
     expect(res.status).toBe(202);
     const { attempt } = (await res.json()) as any;
     expect(attempt.status).toBe('sent_to_terminal');
-    expect(attempt.amount.amount).toBe(rest - 20_000 + 5_000);
+    expect(attempt.amount.amount).toBe(rest - 20_000);
 
     // Nothing is booked yet, and neither the booking nor the terminal can start a second payment.
     expect((await dayReport()).journal.length).toBe(before.journal.length);
@@ -230,8 +230,8 @@ describe('kasse and bookkeeping', () => {
     expect(sales.length).toBe(1);
     const lines = Object.fromEntries(sales[0].lines.map((l: any) => [l.account, l.debit.amount - l.credit.amount]));
     expect(lines).toEqual({
-      customer_prepayments: 30_000, cash: 20_000, terminal_receivable: rest - 20_000 + 5_000,
-      sales_services: -(price - price / 5), output_vat: -(price / 5), tips_payable: -5_000,
+      customer_prepayments: 30_000, cash: 20_000, terminal_receivable: rest - 20_000,
+      sales_services: -(price - price / 5), output_vat: -(price / 5),
     });
     const debit = after.journal.flatMap((e: any) => e.lines).reduce((a: number, l: any) => a + l.debit.amount - l.credit.amount, 0);
     expect(debit).toBe(0);

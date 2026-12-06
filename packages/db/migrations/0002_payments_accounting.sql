@@ -24,7 +24,6 @@ create table sales (
   booking_id    uuid,
   customer_id   uuid,
   total_amount  bigint not null,
-  tip_amount    bigint not null default 0 check (tip_amount >= 0),
   applied_prepayment_amount bigint not null default 0,
   change_amount bigint not null default 0 check (change_amount >= 0),
   currency      char(3) not null default 'DKK',
@@ -104,7 +103,7 @@ create table terminal_attempts (
   amount        bigint not null check (amount > 0),
   status        text not null check (status in ('sent_to_terminal', 'authorised', 'declined', 'cancelled', 'unknown')),
   provider_reference text,
-  pending_checkout jsonb not null,               -- manual payments + tip completed with the terminal payment
+  pending_checkout jsonb not null,               -- manual payments completed with the terminal payment
   sale_id       uuid,
   created_at    timestamptz not null default now(),
   completed_at  timestamptz,
@@ -141,7 +140,7 @@ create table journal_lines (
   position      int not null,
   account       text not null check (account in (
     'cash', 'terminal_receivable', 'online_receivable', 'mobilepay_receivable', 'external_card_receivable', 'bank',
-    'customer_prepayments', 'output_vat', 'tips_payable', 'sales_services', 'payment_fees', 'cash_difference')),
+    'customer_prepayments', 'output_vat', 'sales_services', 'payment_fees', 'cash_difference')),
   debit         bigint not null default 0 check (debit >= 0),
   credit        bigint not null default 0 check (credit >= 0),
   vat_rate_bp   int,

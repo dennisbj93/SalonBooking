@@ -63,7 +63,7 @@ export interface Payment {
 export interface SaleLine { serviceId: string | null; name: string; gross: Money; vatRateBp: number }
 export interface Sale {
   tenantId: string; id: string; number: number; bookingId: string | null; customerId: string | null;
-  lines: SaleLine[]; total: Money; tip: Money; appliedPrepayment: Money; change: Money; at: number; actor: string;
+  lines: SaleLine[]; total: Money; appliedPrepayment: Money; change: Money; at: number; actor: string;
   /** A credit note is a negative sale that refers to the original; the original is never changed. */
   kind: 'sale' | 'credit_note'; creditOf: string | null;
   /** On a credit note: which lines (positions) of the original it credits. */
@@ -89,6 +89,6 @@ export interface TerminalAttempt {
   tenantId: string; id: string; terminalId: string | null; phone: string | null; bookingId: string; method: PaymentMethod; amount: Money;
   status: 'sent_to_terminal' | 'authorised' | 'declined' | 'cancelled' | 'unknown';
   reference: string | null; createdAt: number; completedAt: number | null; saleId: string | null;
-  /** The rest of the checkout (manual payments, tip) completed together with the terminal payment. */
-  pending: { payments: Array<{ method: PaymentMethod; amount: Money }>; tip: Money };
+  /** The rest of the checkout (manual payments) completed together with the terminal payment. */
+  pending: { payments: Array<{ method: PaymentMethod; amount: Money }> };
 }

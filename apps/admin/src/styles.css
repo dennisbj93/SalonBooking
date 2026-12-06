@@ -163,7 +163,7 @@
 /* ---------- Kasse og bogføring ---------- */
 .pos { display: flex; flex-direction: column; height: 100%; overflow: auto; }
 .pos__body { padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-4); }
-.pos-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-3); }
+.pos-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); }
 .pos-kpis > div { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
 .pos-kpis span { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--color-ink-muted); }
 .pos-kpis b { font-size: 22px; font-variant-numeric: tabular-nums; }
@@ -261,9 +261,9 @@ a.nav__item { text-decoration: none; color: inherit; }
 
   /* Kasse og bogføring */
   .pos__body { padding: 12px; gap: 12px; }
-  .pos-kpis { grid-template-columns: 1fr 1fr; gap: 8px; }
-  .pos-kpis > div { padding: 10px 12px; }
-  .pos-kpis b { font-size: 18px; }
+  .pos-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .pos-kpis > div { padding: 10px; }
+  .pos-kpis b { font-size: 16px; }
   .pos__cols { grid-template-columns: 1fr; }
   .card { padding: 12px; overflow-x: auto; }
   .hide-sm { display: none; }

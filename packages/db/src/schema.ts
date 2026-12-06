@@ -227,7 +227,6 @@ export const sales = pgTable(
     bookingId: uuid('booking_id'),
     customerId: uuid('customer_id'),
     totalAmount: money('total_amount').notNull(),
-    tipAmount: money('tip_amount').notNull().default(0),
     appliedPrepaymentAmount: money('applied_prepayment_amount').notNull().default(0),
     changeAmount: money('change_amount').notNull().default(0),
     currency: char('currency', { length: 3 }).notNull().default('DKK'),

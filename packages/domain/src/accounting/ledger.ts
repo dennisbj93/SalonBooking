@@ -23,7 +23,6 @@ export const ACCOUNTS = {
   bank: { name: 'Bank', kind: 'asset', holding: false },
   customer_prepayments: { name: 'Forudbetalinger fra kunder', kind: 'liability', holding: false },
   output_vat: { name: 'Udgående moms', kind: 'liability', holding: false },
-  tips_payable: { name: 'Drikkepenge til medarbejdere', kind: 'liability', holding: false },
   sales_services: { name: 'Salg af ydelser', kind: 'revenue', holding: false },
   payment_fees: { name: 'Gebyrer betalingsløsninger', kind: 'expense', holding: false },
   cash_difference: { name: 'Kassedifference', kind: 'expense', holding: false },
@@ -118,17 +117,17 @@ export interface SalePaymentInput { method: PaymentMethod; amount: Money }
 /**
  * A completed sale. Revenue and VAT are recognised now; a prepayment taken
  * earlier is moved from the liability into the sale; every payment debits the
- * holding account of its method; tips are owed to staff (not revenue).
- * Payments (excluding change) must equal total − prepayment + tip.
+ * holding account of its method.
+ * Payments (excluding change) must equal total − prepayment.
  */
 export function postSale(input: {
-  lines: readonly SaleLineInput[]; appliedPrepayment: Money; payments: readonly SalePaymentInput[]; tip: Money; text: string;
+  lines: readonly SaleLineInput[]; appliedPrepayment: Money; payments: readonly SalePaymentInput[]; text: string;
 }): JournalDraft {
   const lines: JournalLine[] = [];
   const total = input.lines.reduce((a, l) => a + l.gross.amount, 0);
   const paid = input.payments.reduce((a, p) => a + p.amount.amount, 0);
-  const due = total - input.appliedPrepayment.amount + input.tip.amount;
-  if (paid !== due) throw new UnbalancedEntryError(paid + input.appliedPrepayment.amount, total + input.tip.amount);
+  const due = total - input.appliedPrepayment.amount;
+  if (paid !== due) throw new UnbalancedEntryError(paid + input.appliedPrepayment.amount, total);
   lines.push(dr('customer_prepayments', input.appliedPrepayment.amount));
   for (const p of input.payments) lines.push(dr(PAYMENT_METHODS[p.method].account, p.amount.amount));
   // Group by VAT rate so the VAT is computed on the total per rate (matches the receipt).
@@ -138,7 +137,6 @@ export function postSale(input: {
     const vat = vatFromGross(money(gross), rate).amount;
     lines.push(cr('sales_services', gross - vat, rate), cr('output_vat', vat, rate));
   }
-  lines.push(cr('tips_payable', input.tip.amount));
   return finalize({ kind: 'sale', text: input.text, lines });
 }
 
