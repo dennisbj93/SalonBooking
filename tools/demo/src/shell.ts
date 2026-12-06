@@ -36,6 +36,8 @@ function show(view: View) {
   for (const b of document.querySelectorAll<HTMLButtonElement>('.tabs button')) {
     b.setAttribute('aria-selected', String(b.dataset.view === view));
   }
+  // The customer's page is the salon's: no LightBook logo above it.
+  document.body.dataset.view = view;
   document.getElementById('view-kalender')!.hidden = view !== 'kalender';
   document.getElementById('view-booking')!.hidden = view !== 'booking';
   if (view === 'kalender') {

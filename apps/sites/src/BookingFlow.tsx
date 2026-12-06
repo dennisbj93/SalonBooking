@@ -1,7 +1,6 @@
 import type { PublicHoldDto, PublicSalonDto, ServiceDto, SlotDto } from '@lightbook/contracts';
 import { formatMoney, type Money } from '@lightbook/domain';
 import { t } from '@lightbook/i18n';
-import logoUrl from '@lightbook/ui/assets/lightbook-logo.png';
 import { useEffect, useMemo, useState } from 'react';
 import { PublicApiError, publicApi } from './api';
 
@@ -241,11 +240,7 @@ export function BookingFlow({ slug }: { slug: string }) {
         </section>
       )}
 
-      <footer className="foot">
-        {t('online.poweredBy')}{' '}
-        <img className="logo foot__logo" src={logoUrl} alt={t('app.name')} />
-        {' · '}{t('app.demoBadge')}
-      </footer>
+      <footer className="foot">{t('online.poweredBy')}</footer>
     </div>
   );
 }

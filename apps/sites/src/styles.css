@@ -57,7 +57,7 @@ body { background: var(--color-bg); font-size: 15px; }
 .done { text-align: center; padding-top: var(--space-5); }
 .done .summary { text-align: left; }
 .done__check { width: 64px; height: 64px; border-radius: 50%; background: var(--color-accent-soft); color: var(--color-accent); display: grid; place-items: center; font-size: 28px; margin: 0 auto var(--space-4); }
-.foot { text-align: center; color: var(--color-ink-faint); font-size: 12px; margin-top: var(--space-7); }
+.foot { text-align: center; color: var(--color-ink-faint); font-size: 11px; letter-spacing: .02em; margin-top: var(--space-7); opacity: .8; }
 
 @media (min-width: 640px) {
   .page { padding-top: var(--space-7); }

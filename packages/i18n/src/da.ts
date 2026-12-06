@@ -134,7 +134,7 @@ export const da = {
   'online.paidNow': 'Betalt: {amount}',
   'online.payRestInSalon': 'resten {amount} i salonen',
   'online.afternoon': 'Eftermiddag',
-  'online.poweredBy': 'Drevet af',
+  'online.poweredBy': 'Powered by LightBook',
 
   'checkout.start': 'Gå til betaling',
   'checkout.title': 'Betaling',
