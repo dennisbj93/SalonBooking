@@ -5,4 +5,4 @@ import { createRoot } from 'react-dom/client';
 import { BookingFlow } from '../../../apps/sites/src/BookingFlow';
 
 installInBrowserApi();
-createRoot(document.getElementById('root')!).render(<BookingFlow slug="salon-nord" />);
+createRoot(document.getElementById('root')!).render(<BookingFlow slug="frisor-linding" />);

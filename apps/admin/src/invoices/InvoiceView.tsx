@@ -71,7 +71,7 @@ export function InvoiceView({ id, onOpen }: { id: string; onOpen: (id: string | 
             <header className="invoice-doc__head">
               <div>
                 <div className="invoice-doc__seller">{inv.seller.name}</div>
-                <div className="muted">{inv.seller.address}</div>
+                {inv.seller.address && <div className="muted">{inv.seller.address}</div>}
                 {inv.seller.cvr && <div className="muted">{t('invoices.cvr', { cvr: inv.seller.cvr })}</div>}
                 {inv.seller.email && <div className="muted">{inv.seller.email}</div>}
               </div>

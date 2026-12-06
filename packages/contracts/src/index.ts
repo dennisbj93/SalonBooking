@@ -198,9 +198,13 @@ export const PublicConfirmRequest = z.object({
 });
 export type PublicConfirmRequest = z.infer<typeof PublicConfirmRequest>;
 
+export const SalonBrandDto = z.object({ name: z.string(), logoUrl: z.string().nullable(), markUrl: z.string().nullable() });
+export type SalonBrandDto = z.infer<typeof SalonBrandDto>;
+
 export const PublicSalonDto = z.object({
   name: z.string(),
   tagline: z.string(),
+  logoUrl: z.string().nullable(),
   location: LocationDto,
   categories: z.array(ServiceCategoryDto),
   services: z.array(ServiceDto),

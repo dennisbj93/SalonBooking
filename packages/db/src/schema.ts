@@ -27,6 +27,8 @@ export const tenants = pgTable('tenants', {
   slug: text('slug').notNull().unique(),
   name: text('name').notNull(),
   cellId: integer('cell_id').notNull().default(1),
+  logoUrl: text('logo_url'),
+  markUrl: text('mark_url'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

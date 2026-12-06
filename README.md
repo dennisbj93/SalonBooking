@@ -43,7 +43,7 @@ Et klikbart udkast af salon-kernen ovenpå arkitekturplanen:
 ### Det er bevidst forenklet (næste skridt)
 
 - **Data ligger i hukommelsen** i API-Workeren (`DATA_BACKEND=memory`) og nulstilles ved genstart. Samme regler som i databasen håndhæves i koden. Næste skridt: repository mod Postgres via Hyperdrive.
-- **Login er en demo-session** (ejer af "Salon Nord"). Næste skridt: Better Auth, roller og PIN på enhed.
+- **Login er en demo-session** (ejer af pilotsalonen "Frisør Linding"; navn og logo er rigtige, ydelser, medarbejdere og kunder er opdigtede). Næste skridt: Better Auth, roller og PIN på enhed.
 - **Realtid** er polling hvert 20. sekund. Næste skridt: `LocationCalendar` Durable Object med WebSocket.
 - **Offentlige sider** er en Vite/React-SPA; planen er Astro SSR med bookingflowet som React-ø.
 - Ingen SMS/e-mail endnu – beskeder skrives kun til outbox.
@@ -52,7 +52,7 @@ Et klikbart udkast af salon-kernen ovenpå arkitekturplanen:
 
 ```bash
 pnpm install
-pnpm dev          # API på :8787, admin på :5173, onlinebooking på :5174/salon-nord
+pnpm dev          # API på :8787, admin på :5173, onlinebooking på :5174/frisor-linding
 pnpm test         # bookingmotor + API (vitest)
 pnpm db:test      # migrationer + RLS- og dobbeltbookingtests mod en midlertidig Postgres
 pnpm typecheck

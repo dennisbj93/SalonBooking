@@ -20,6 +20,13 @@ function fail(r: Extract<booking.Result<unknown>, { ok: false }>) {
   return [body, status] as const;
 }
 
+/** The signed-in salon's name and logo for the admin shell. */
+bookingRoutes.get('/salon', (c) => {
+  const ctx = ctxOf(c);
+  const t = ctx.store.tenant(ctx.tenantId)!;
+  return c.json({ name: t.name, logoUrl: t.logoUrl, markUrl: t.markUrl });
+});
+
 bookingRoutes.get('/calendar', zValidator('query', z.object({ date: isoDate })), (c) => {
   return c.json(booking.calendarDay(ctxOf(c), c.req.valid('query').date));
 });

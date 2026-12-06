@@ -1,6 +1,6 @@
 import type {
   ApiError, BookingDto, CalendarDayDto, CheckoutRequest, CheckoutResponse, CreditRequest, SaleDto, CreateBookingRequest, DayReportDto, MoveBookingRequest,
-  InvoiceDto, InvoiceRowDto, PaymentMethodId, SlotDto, TerminalAttemptDto, TerminalsResponse,
+  InvoiceDto, InvoiceRowDto, PaymentMethodId, SalonBrandDto, SlotDto, TerminalAttemptDto, TerminalsResponse,
 } from '@lightbook/contracts';
 
 export class ApiRequestError extends Error {
@@ -21,6 +21,7 @@ async function request<T>(path: string, init?: RequestInit & { idempotent?: bool
 }
 
 export const api = {
+  salon: () => request<SalonBrandDto>('/api/v1/salon'),
   calendar: (date: string) => request<CalendarDayDto>(`/api/v1/calendar?date=${date}`),
   availability: (serviceIds: string[], date: string, staffId?: string) =>
     request<{ slots: SlotDto[] }>(

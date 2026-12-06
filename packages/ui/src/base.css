@@ -25,7 +25,7 @@ button { cursor: pointer; }
 .btn:hover { background: var(--color-surface-muted); }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 .btn--primary { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-ink); }
-.btn--primary:hover { background: #344c40; }
+.btn--primary:hover { background: var(--color-accent-hover); border-color: var(--color-accent-hover); }
 .btn--ghost { border-color: transparent; background: transparent; }
 .btn--danger { color: var(--color-danger); }
 .btn--lg { height: 48px; font-size: 16px; border-radius: var(--radius-lg); }
@@ -43,8 +43,11 @@ textarea.input { height: auto; min-height: 72px; padding: var(--space-2) var(--s
 .muted { color: var(--color-ink-muted); }
 .faint { color: var(--color-ink-faint); }
 
-/* LightBook wordmark: heavy "LIGHT" + thin "BOOK" (see docs/brand/lightbook-logo.png) */
+/* LightBook logo (packages/ui/assets/lightbook-logo.png): dark green "LIGHT" + light green "BOOK". */
+.logo { display: block; height: 1em; width: auto; }
+.logo-block { display: flex; flex-direction: column; gap: .45em; }
+/* Text fallback wordmark in the logo's colours. */
 .wordmark { font-family: 'Montserrat', var(--font-sans); letter-spacing: .04em; line-height: 1; white-space: nowrap; color: var(--color-ink); }
-.wordmark b { font-weight: 800; }
-.wordmark span { font-weight: 300; }
+.wordmark b { font-weight: 800; color: var(--color-brand); }
+.wordmark span { font-weight: 400; color: var(--color-brand-light); }
 .wordmark__tagline { display: block; font-family: var(--font-sans); font-size: .42em; letter-spacing: .22em; text-transform: uppercase; color: var(--color-ink-muted); margin-top: .5em; font-weight: 500; }

@@ -6,6 +6,7 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   base: './',
   plugins: [react()],
+  publicDir: resolve(__dirname, '../../packages/ui/public'),
   build: {
     rollupOptions: {
       input: {

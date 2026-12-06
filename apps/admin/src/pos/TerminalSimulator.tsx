@@ -3,6 +3,7 @@ import { formatMoney } from '@lightbook/domain';
 import { t } from '@lightbook/i18n';
 import { useEffect, useState } from 'react';
 import { api, notifyChanged } from '../lib/api';
+import { useSalon } from '../lib/useSalon';
 
 /**
  * DEMO ONLY: stands in for the physical NFC terminal. In production the amount
@@ -13,6 +14,7 @@ export function TerminalSimulator() {
   const [terminals, setTerminals] = useState<TerminalDto[]>([]);
   const [appRequests, setAppRequests] = useState<TerminalAttemptDto[]>([]);
   const [busy, setBusy] = useState(false);
+  const salon = useSalon();
 
   useEffect(() => {
     let alive = true;
@@ -47,7 +49,7 @@ export function TerminalSimulator() {
           <div className="phone-sim__app">MobilePay</div>
           <div className="phone-sim__label">{t('terminal.appRequest')}</div>
           <div className="phone-sim__amount">{formatMoney(request.amount as Parameters<typeof formatMoney>[0])}</div>
-          <div className="phone-sim__to">Salon Nord · {request.phone?.replace(/^\+45(\d{2})(\d{2})(\d{2})(\d{2})$/, '+45 $1 $2 $3 $4')}</div>
+          <div className="phone-sim__to">{salon?.name} · {request.phone?.replace(/^\+45(\d{2})(\d{2})(\d{2})(\d{2})$/, '+45 $1 $2 $3 $4')}</div>
           <div className="phone-sim__keys">
             <button className="btn btn--primary" disabled={busy} onClick={() => send('authorised')}>{t('terminal.appApprove')}</button>
             <button className="btn" disabled={busy} onClick={() => send('declined')}>{t('terminal.decline')}</button>

@@ -1,10 +1,12 @@
 import { t, type MessageKey } from '@lightbook/i18n';
+import logoUrl from '@lightbook/ui/assets/lightbook-logo.png';
 import { useEffect, useState } from 'react';
 import { CalendarPage } from './calendar/CalendarPage';
 import { Icon, type IconName } from './Icon';
 import { InvoicesPage } from './invoices/InvoicesPage';
 import { PosPage } from './pos/PosPage';
 import { TerminalSimulator } from './pos/TerminalSimulator';
+import { useSalon } from './lib/useSalon';
 
 type Page = 'calendar' | 'kasse' | 'fakturaer';
 const NAV: Array<{ key: MessageKey; icon: IconName; page?: Page }> = [
@@ -27,6 +29,7 @@ function route(): { page: Page; invoiceId: string | null } {
 
 export function App() {
   const [{ page, invoiceId }, setRoute] = useState(route);
+  const salon = useSalon();
   const go = (hash: string) => {
     window.history.pushState(null, '', hash || window.location.pathname + window.location.search);
     setRoute(route());
@@ -43,8 +46,17 @@ export function App() {
     <div className="shell">
       <aside className="sidebar no-print">
         <div className="brand">
-          <span className="brand__mark">S</span>
-          <span className="brand__name">Salon Nord</span>
+          {salon?.logoUrl ? (
+            <>
+              <img className="brand__logo" src={salon.logoUrl} alt={salon.name} />
+              {salon.markUrl && <img className="brand__markimg" src={salon.markUrl} alt={salon.name} />}
+            </>
+          ) : (
+            <>
+              <span className="brand__mark">{salon?.name.charAt(0) ?? ''}</span>
+              <span className="brand__name">{salon?.name ?? ''}</span>
+            </>
+          )}
         </div>
         <nav className="nav">
           {NAV.map((item) => (
@@ -74,8 +86,8 @@ export function App() {
               <div className="user__role">Ejer · <span className="demo-badge">{t('app.demoBadge')}</span></div>
             </div>
           </div>
-          <div className="product wordmark" aria-label={t('app.name')}>
-            <b>{t('brand.light')}</b><span>{t('brand.book')}</span>
+          <div className="product logo-block">
+            <img className="logo" src={logoUrl} alt={t('app.name')} />
             <small className="wordmark__tagline">{t('brand.tagline')}</small>
           </div>
         </div>

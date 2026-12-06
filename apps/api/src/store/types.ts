@@ -1,7 +1,11 @@
 import type { JournalLine, Money, PaymentMethod, PrepaymentRule, ServiceSegmentDef } from '@lightbook/domain';
 
 /** Row shapes of the data plane (mirrors packages/db/migrations). Times are epoch ms. */
-export interface Tenant { id: string; slug: string; name: string; tagline: string; cvr: string | null; email: string | null }
+export interface Tenant { id: string; slug: string; name: string; tagline: string; cvr: string | null; email: string | null;
+  /** Salon logo (production: uploaded to R2). Relative to the app in the demo. */
+  logoUrl: string | null;
+  /** Square symbol for small places (collapsed menu, favicon). */
+  markUrl: string | null }
 export interface Location {
   tenantId: string; id: string; name: string; address: string; timeZone: string; slotStepMinutes: number;
   /** ISO weekday → [openMinute, closeMinute] in local time; missing = closed. */

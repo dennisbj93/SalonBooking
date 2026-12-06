@@ -95,3 +95,9 @@ body { background: var(--color-bg); font-size: 15px; }
 .pay-option span { display: flex; flex-direction: column; gap: 2px; }
 .pay-option small { color: var(--color-ink-muted); font-size: 13px; }
 .pay-option.is-on { border-color: var(--color-accent); box-shadow: inset 0 0 0 1px var(--color-accent); background: var(--color-accent-soft); }
+
+/* Salon logo and LightBook logo */
+.hero--logo { flex-direction: column; text-align: center; gap: var(--space-3); padding-top: var(--space-2); }
+.hero__logo { display: block; width: min(260px, 70%); height: auto; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.foot__logo { display: inline-block; height: 11px; vertical-align: -1px; margin: 0 2px; }

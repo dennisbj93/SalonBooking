@@ -39,6 +39,7 @@ publicRoutes.get('/salons/:slug', (c) => {
   const body: PublicSalonDto = {
     name: tenant.name,
     tagline: tenant.tagline,
+    logoUrl: tenant.logoUrl,
     location: { id: location.id, name: location.name, address: location.address, timeZone: location.timeZone, slotStepMinutes: location.slotStepMinutes },
     categories: ctx.store.categoriesOf(ctx.tenantId).map(({ id, name, sortOrder }) => ({ id, name, sortOrder })),
     services: services.map(booking.toServiceDto),

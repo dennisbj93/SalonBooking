@@ -5,11 +5,11 @@ import { MemoryStore } from './memory';
 import type { Service, Staff } from './types';
 
 /**
- * Demo tenant "Salon Nord" with realistic data. Bookings are generated relative
+ * Demo tenant: the pilot salon Frisør Linding (name and logo; services, staff and customers are made up). Bookings are generated relative
  * to "today" through the real booking engine, so they always obey the rules.
  */
 export const DEMO_TENANT_ID = '01938a6e-0000-7000-8000-000000000001';
-export const DEMO_SLUG = 'salon-nord';
+export const DEMO_SLUG = 'frisor-linding';
 const LOC = '01938a6e-0000-7000-8000-0000000000a1';
 const TZ = 'Europe/Copenhagen';
 export const DEMO_TERMINAL_ID = '01938a6e-0000-7000-800c-000000000001';
@@ -24,9 +24,12 @@ const id = (prefix: string) => `01938a6e-0000-7000-80${prefix}-${String(++idCoun
 export function createDemoStore(now: number = Date.now()): MemoryStore {
   const store = new MemoryStore();
   const T = DEMO_TENANT_ID;
-  store.tenants.push({ id: T, slug: DEMO_SLUG, name: 'Salon Nord', tagline: 'Klip, farve og pleje på Nørrebro', cvr: 'DEMO-0000', email: 'kontakt@salon-nord.example' });
+  store.tenants.push({
+    id: T, slug: DEMO_SLUG, name: 'Frisør Linding', tagline: 'Klip, farve og pleje', cvr: null, email: null,
+    logoUrl: 'demo/linding-logo.png', markUrl: 'demo/linding-mark.png',
+  });
   store.locations.push({
-    tenantId: T, id: LOC, name: 'Salon Nord', address: 'Jægersborggade 12, 2200 København N', timeZone: TZ, slotStepMinutes: 15,
+    tenantId: T, id: LOC, name: 'Frisør Linding', address: '', timeZone: TZ, slotStepMinutes: 15,
     openingHours: { 1: [540, 1080], 2: [540, 1080], 3: [540, 1080], 4: [540, 1140], 5: [540, 1080], 6: [540, 900] },
   });
   ['Stol 1', 'Stol 2', 'Stol 3', 'Stol 4', 'Stol 5'].forEach((name) =>

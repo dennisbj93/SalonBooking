@@ -90,26 +90,26 @@ describe('admin calendar API', () => {
 
 describe('public online booking API', () => {
   it('holds a time, blocks it for others, and confirms it', async () => {
-    const salon = (await (await app.request('/public/v1/salons/salon-nord')).json()) as any;
+    const salon = (await (await app.request('/public/v1/salons/frisor-linding')).json()) as any;
     const svc = salon.services.find((s: any) => s.name === 'Farve og klip');
     let day = date;
     let avail: any = { slots: [] };
     for (let i = 0; i < 7 && avail.slots.length === 0; i++, day = addDays(day, 1)) {
-      avail = await (await app.request(`/public/v1/salons/salon-nord/availability?serviceIds=${svc.id}&date=${day}`)).json();
+      avail = await (await app.request(`/public/v1/salons/frisor-linding/availability?serviceIds=${svc.id}&date=${day}`)).json();
     }
     expect(avail.slots.length).toBeGreaterThan(0);
     const slot = avail.slots[0];
 
-    const hold = await app.request('/public/v1/salons/salon-nord/holds', json({ serviceIds: [svc.id], start: slot.start }));
+    const hold = await app.request('/public/v1/salons/frisor-linding/holds', json({ serviceIds: [svc.id], start: slot.start }));
     expect(hold.status).toBe(201);
     const h = (await hold.json()) as any;
     expect(h.staffId).toBe(slot.staffId);
 
-    const after = (await (await app.request(`/public/v1/salons/salon-nord/availability?serviceIds=${svc.id}&date=${slot.start.slice(0, 10)}&staffId=${h.staffId}`)).json()) as any;
+    const after = (await (await app.request(`/public/v1/salons/frisor-linding/availability?serviceIds=${svc.id}&date=${slot.start.slice(0, 10)}&staffId=${h.staffId}`)).json()) as any;
     expect(after.slots.find((s: any) => s.start === slot.start)).toBeUndefined();
 
     const confirm = await app.request(
-      '/public/v1/salons/salon-nord/bookings',
+      '/public/v1/salons/frisor-linding/bookings',
       json({ holdId: h.holdId, customer: { name: 'Online Kunde', phone: '+4520304050' }, acceptedTerms: true }),
     );
     // "Farve og klip" requires a 300 kr deposit online.
@@ -117,7 +117,7 @@ describe('public online booking API', () => {
     expect(confirm.status).toBe(422);
     expect(((await confirm.json()) as any).error).toBe('payment_required');
     const paid = await app.request(
-      '/public/v1/salons/salon-nord/bookings',
+      '/public/v1/salons/frisor-linding/bookings',
       json({ holdId: h.holdId, customer: { name: 'Online Kunde', phone: '+4520304050' }, acceptedTerms: true, payment: { method: 'test_card' } }),
     );
     expect(paid.status).toBe(201);
@@ -125,18 +125,18 @@ describe('public online booking API', () => {
   });
 
   it('books several services in one booking, colour before cut, with summed price and deposit', async () => {
-    const salon = (await (await app.request('/public/v1/salons/salon-nord')).json()) as any;
+    const salon = (await (await app.request('/public/v1/salons/frisor-linding')).json()) as any;
     const cut = salon.services.find((s: any) => s.name === 'Dameklip');
     const roots = salon.services.find((s: any) => s.name === 'Bundfarve');
     const ids = `${cut.id},${roots.id}`; // chosen cut first
     let day = date;
     let avail: any = { slots: [] };
     for (let i = 0; i < 7 && avail.slots.length === 0; i++, day = addDays(day, 1)) {
-      avail = await (await app.request(`/public/v1/salons/salon-nord/availability?serviceIds=${ids}&date=${day}`)).json();
+      avail = await (await app.request(`/public/v1/salons/frisor-linding/availability?serviceIds=${ids}&date=${day}`)).json();
     }
     const slot = avail.slots[0];
     expect(Date.parse(slot.end) - Date.parse(slot.start)).toBe((90 + 45) * 60_000);
-    const hold = (await (await app.request('/public/v1/salons/salon-nord/holds', json({ serviceIds: [cut.id, roots.id], start: slot.start }))).json()) as any;
+    const hold = (await (await app.request('/public/v1/salons/frisor-linding/holds', json({ serviceIds: [cut.id, roots.id], start: slot.start }))).json()) as any;
     expect(hold.total.amount).toBe(149_000);
     expect(hold.prepayment.amount).toBe(22_400); // 25 % of 895 kr, rounded to whole kroner; the cut has no deposit
     const cal = (await (await app.request(`/api/v1/calendar?date=${slot.start.slice(0, 10)}`)).json()) as any;
@@ -146,12 +146,12 @@ describe('public online booking API', () => {
   });
 
   it('only offers staff who can do every chosen service', async () => {
-    const salon = (await (await app.request('/public/v1/salons/salon-nord')).json()) as any;
+    const salon = (await (await app.request('/public/v1/salons/frisor-linding')).json()) as any;
     const beard = salon.services.find((s: any) => s.name === 'Skægtrim');
     const cut = salon.services.find((s: any) => s.name === 'Herreklip');
     let res: any = { slots: [] };
     for (let i = 0, day = date; i < 7 && res.slots.length === 0; i++, day = addDays(day, 1)) {
-      res = await (await app.request(`/public/v1/salons/salon-nord/availability?serviceIds=${cut.id},${beard.id}&date=${day}`)).json();
+      res = await (await app.request(`/public/v1/salons/frisor-linding/availability?serviceIds=${cut.id},${beard.id}&date=${day}`)).json();
     }
     const barbers = salon.staff.filter((s: any) => ['Mikkel Dahl', 'Jonas Berg'].includes(s.displayName)).map((s: any) => s.id);
     expect(res.slots.length).toBeGreaterThan(0);
@@ -159,15 +159,15 @@ describe('public online booking API', () => {
   });
 
   it('online only allows one main service plus the add-ons the salon offers for it', async () => {
-    const salon = (await (await app.request('/public/v1/salons/salon-nord')).json()) as any;
+    const salon = (await (await app.request('/public/v1/salons/frisor-linding')).json()) as any;
     const by = (name: string) => salon.services.find((s: any) => s.name === name);
-    const avail = (ids: string[]) => app.request(`/public/v1/salons/salon-nord/availability?serviceIds=${ids.join(',')}&date=${date}`);
+    const avail = (ids: string[]) => app.request(`/public/v1/salons/frisor-linding/availability?serviceIds=${ids.join(',')}&date=${date}`);
     expect(by('Dameklip').addOnIds).toContain(by('Hårkur').id);
     expect((await avail([by('Dameklip').id, by('Hårkur').id])).status).toBe(200);
     expect((await avail([by('Hårkur').id, by('Dameklip').id])).status).toBe(200); // order does not matter
     expect((await avail([by('Hårkur').id])).status).toBe(422); // add-on only
     expect((await avail([by('Dameklip').id, by('Herreklip').id])).status).toBe(422); // two main services
-    const hold = await app.request('/public/v1/salons/salon-nord/holds',
+    const hold = await app.request('/public/v1/salons/frisor-linding/holds',
       json({ serviceIds: [by('Skægtrim').id, by('Striber i folie').id], start: `${date}T09:00:00.000Z` }));
     expect(hold.status).toBe(422);
     expect(((await hold.json()) as any).error).toBe('combination_not_offered');
@@ -179,15 +179,15 @@ describe('public online booking API', () => {
 });
 
 async function bookOnlineWithDeposit() {
-  const salon = (await (await app.request('/public/v1/salons/salon-nord')).json()) as any;
+  const salon = (await (await app.request('/public/v1/salons/frisor-linding')).json()) as any;
   const svc = salon.services.find((s: any) => s.name === 'Farve og klip');
   let day = date;
   let avail: any = { slots: [] };
   for (let i = 0; i < 7 && avail.slots.length === 0; i++, day = addDays(day, 1)) {
-    avail = await (await app.request(`/public/v1/salons/salon-nord/availability?serviceIds=${svc.id}&date=${day}`)).json();
+    avail = await (await app.request(`/public/v1/salons/frisor-linding/availability?serviceIds=${svc.id}&date=${day}`)).json();
   }
-  const h = (await (await app.request('/public/v1/salons/salon-nord/holds', json({ serviceIds: [svc.id], start: avail.slots[0].start }))).json()) as any;
-  const b = (await (await app.request('/public/v1/salons/salon-nord/bookings',
+  const h = (await (await app.request('/public/v1/salons/frisor-linding/holds', json({ serviceIds: [svc.id], start: avail.slots[0].start }))).json()) as any;
+  const b = (await (await app.request('/public/v1/salons/frisor-linding/bookings',
     json({ holdId: h.holdId, customer: { name: 'Kasse Kunde', phone: '+4560708090' }, acceptedTerms: true, payment: { method: 'test_card' } }))).json()) as any;
   return { bookingId: b.id as string, price: svc.price.amount as number };
 }
@@ -346,7 +346,7 @@ describe('kasse and bookkeeping', () => {
     expect((await list('&kind=credit_note')).every((r: any) => r.kind === 'credit_note')).toBe(true);
 
     const inv = (await (await app.request(`/api/v1/invoices/${sale.id}`)).json()) as any;
-    expect(inv.seller.cvr).toBeTruthy();
+    expect(inv.seller.name).toBe('Frisør Linding');
     expect(inv.lines[0].net.amount + inv.lines[0].vat.amount).toBe(inv.lines[0].gross.amount);
     expect(inv.vatByRate).toEqual([{ rateBp: 2500, net: { amount: price * 0.8, currency: 'DKK' }, vat: { amount: price * 0.2, currency: 'DKK' } }]);
     expect(inv.payments.map((p: any) => p.method).sort()).toEqual(['online_card', 'terminal_card']);
@@ -355,16 +355,16 @@ describe('kasse and bookkeeping', () => {
   });
 
   it('lets the client pay a booking in full online even when nothing is required, and checks out with nothing left to pay', async () => {
-    const salon = (await (await app.request('/public/v1/salons/salon-nord')).json()) as any;
+    const salon = (await (await app.request('/public/v1/salons/frisor-linding')).json()) as any;
     const svc = salon.services.find((s: any) => s.name === 'Børneklip (under 12 år)');
     expect(svc.prepayment.mode).toBe('none');
     let avail: any = { slots: [] };
     for (let i = 0, day = date; i < 7 && avail.slots.length === 0; i++, day = addDays(day, 1)) {
-      avail = await (await app.request(`/public/v1/salons/salon-nord/availability?serviceIds=${svc.id}&date=${day}`)).json();
+      avail = await (await app.request(`/public/v1/salons/frisor-linding/availability?serviceIds=${svc.id}&date=${day}`)).json();
     }
-    const h = (await (await app.request('/public/v1/salons/salon-nord/holds', json({ serviceIds: [svc.id], start: avail.slots[0].start }))).json()) as any;
+    const h = (await (await app.request('/public/v1/salons/frisor-linding/holds', json({ serviceIds: [svc.id], start: avail.slots[0].start }))).json()) as any;
     expect(h.prepayment.amount).toBe(0);
-    const confirm = (body: object) => app.request('/public/v1/salons/salon-nord/bookings',
+    const confirm = (body: object) => app.request('/public/v1/salons/frisor-linding/bookings',
       json({ holdId: h.holdId, customer: { name: 'Mor til Emil', phone: '+4560708091' }, acceptedTerms: true, payFull: true, ...body }));
     expect((await confirm({})).status).toBe(422); // payFull needs a payment
     const b = (await (await confirm({ payment: { method: 'test_card' } })).json()) as any;

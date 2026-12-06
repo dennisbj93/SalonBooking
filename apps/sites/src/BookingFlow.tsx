@@ -1,6 +1,7 @@
 import type { PublicHoldDto, PublicSalonDto, ServiceDto, SlotDto } from '@lightbook/contracts';
 import { formatMoney, type Money } from '@lightbook/domain';
 import { t } from '@lightbook/i18n';
+import logoUrl from '@lightbook/ui/assets/lightbook-logo.png';
 import { useEffect, useMemo, useState } from 'react';
 import { PublicApiError, publicApi } from './api';
 
@@ -72,12 +73,12 @@ export function BookingFlow({ slug }: { slug: string }) {
 
   return (
     <div className="page">
-      <header className="hero">
-        <div className="hero__mark">S</div>
+      <header className={`hero${salon.logoUrl ? ' hero--logo' : ''}`}>
+        {salon.logoUrl ? <img className="hero__logo" src={salon.logoUrl} alt="" /> : <div className="hero__mark">{salon.name.charAt(0)}</div>}
         <div>
-          <h1 className="hero__name">{salon.name}</h1>
+          <h1 className={`hero__name${salon.logoUrl ? ' visually-hidden' : ''}`}>{salon.name}</h1>
           <p className="hero__tagline">{salon.tagline}</p>
-          <p className="hero__address">{salon.location.address}</p>
+          {salon.location.address && <p className="hero__address">{salon.location.address}</p>}
         </div>
       </header>
 
@@ -242,7 +243,7 @@ export function BookingFlow({ slug }: { slug: string }) {
 
       <footer className="foot">
         {t('online.poweredBy')}{' '}
-        <span className="wordmark" aria-label={t('app.name')}><b>{t('brand.light')}</b><span>{t('brand.book')}</span></span>
+        <img className="logo foot__logo" src={logoUrl} alt={t('app.name')} />
         {' · '}{t('app.demoBadge')}
       </footer>
     </div>
