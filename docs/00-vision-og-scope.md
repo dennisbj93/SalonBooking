@@ -52,6 +52,6 @@ Danske frisørsaloner med 1–15 stole og 1–5 lokationer. Kæder og franchise 
 ## Ikke-mål (indtil videre)
 
 - Egen bogføring/regnskab (vi er forsystem til et registreret bogføringssystem).
-- Løn (eksport af timer til lønsystem er nok).
+- Lønkørsel (skat, ATP, eIndkomst). Systemet beregner provision og eksporterer løngrundlag til lønsystemet, se [14](14-provision-og-loen.md).
 - Native mobilapps (PWA først; native når der er en tydelig grund).
 - Sundhedsjournaler for autoriserede sundhedspersoner.

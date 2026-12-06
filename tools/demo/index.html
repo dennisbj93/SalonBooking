@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="da">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LightBook demo</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@300;800&display=swap" />
+  </head>
+  <body>
+    <header class="bar">
+      <img class="logo bar__logo" src="../../packages/ui/assets/lightbook-logo.png" alt="LightBook" />
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-view="kalender" aria-selected="true">Salonens kalender</button>
+        <button role="tab" data-view="booking" aria-selected="false">Kundens onlinebooking</button>
+      </nav>
+      <p class="note">Demo med opdigtede data · nulstilles ved genindlæsning</p>
+    </header>
+    <main>
+      <section id="view-kalender" class="view"></section>
+      <section id="view-booking" class="view view--booking" hidden>
+        <div class="phone"></div>
+        <aside class="hint">
+          <h2>Prøv som kunde</h2>
+          <p>Book fx "Farve og klip". Tiden holdes i 7 minutter, mens du udfylder dine oplysninger.</p>
+          <p>Skift derefter til <b>Salonens kalender</b> og find bookingen med jordklode-ikonet.</p>
+        </aside>
+      </section>
+    </main>
+    <script type="module" src="/src/shell.ts"></script>
+  </body>
+</html>

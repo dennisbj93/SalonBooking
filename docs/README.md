@@ -1,4 +1,4 @@
-# Dokumentation – Salonsystemet
+# Dokumentation – LightBook
 
 Status: **Udkast v0.1 (4. december 2026)** – til gennemsyn hos produktejeren før kodning starter.
 
@@ -10,7 +10,7 @@ Status: **Udkast v0.1 (4. december 2026)** – til gennemsyn hos produktejeren f
 | 03 | [Databasestruktur](03-database.md) | D1 vs. Postgres, skema, domæner, migrationer |
 | 04 | [Sikkerhed og tenant-isolation](04-sikkerhed.md) | Auth, RBAC, RLS, kryptering, GDPR |
 | 05 | [Cloudflare-infrastruktur](05-cloudflare-infrastruktur.md) | Hvilke Cloudflare-produkter bruges til hvad |
-| 06 | [Bookingmotor](06-bookingmotor.md) | Segmenter, virketid, ressourcer, dobbeltbooking |
+| 06 | [Bookingmotor](06-bookingmotor.md) | Segmenter, trækketid, ressourcer, dobbeltbooking |
 | 07 | [Betaling og bogføring](07-betaling-og-bogfoering.md) | Terminaler, idempotency, intern journal, økonomisystemer |
 | 08 | [Abonnementsmotor](08-abonnementer.md) | SaaS-pakker, prøveperiode, fakturering, superadmin |
 | 09 | [Websiteplatform](09-websiteplatform.md) | Hjemmesidebygger, domæner, webshop |
@@ -18,6 +18,7 @@ Status: **Udkast v0.1 (4. december 2026)** – til gennemsyn hos produktejeren f
 | 11 | [Udviklingsfaser](11-faser.md) | Faseplan og MVP |
 | 12 | [Økonomi og skalerbarhed](12-oekonomi-og-skalering.md) | Infrastrukturomkostninger og skaleringsgrænser |
 | 13 | [Compliance](13-compliance.md) | Bogføringsloven, kasseapparatkrav, GDPR, PCI |
+| 14 | [Provision og løn](14-provision-og-loen.md) | Provisionsregler, lønperioder, eksport til lønsystem |
 | – | [Åbne spørgsmål](aabne-spoergsmaal.md) | Beslutninger der venter på produktejeren |
 | – | [ADR'er](adr/) | Arkitekturbeslutninger |
 | – | [Kilder](kilder.md) | Officiel dokumentation brugt i researchen |

@@ -22,7 +22,7 @@ Kriterier: kører på Cloudflare Workers, TypeScript fra ende til anden, modent 
 | Behov | Valg | Begrundelse |
 |---|---|---|
 | Admin (desktop/tablet) | **React + Vite**, TanStack Router + TanStack Query | SPA giver den hurtigste oplevelse i en kalender, der er åben hele dagen. Serveres som static assets fra Workers. |
-| Kalender-UI | Egen komponent oven på virtualisering (`@tanstack/react-virtual`) + `dnd-kit` | Færdige kalenderbiblioteker kan ikke vise segmenter med virketid pænt. Kalenderen er produktets hjerte og skal være vores egen. |
+| Kalender-UI | Egen komponent oven på virtualisering (`@tanstack/react-virtual`) + `dnd-kit` | Færdige kalenderbiblioteker kan ikke vise segmenter med trækketid pænt. Kalenderen er produktets hjerte og skal være vores egen. |
 | Komponenter | Radix UI-primitiver + eget designsystem (`packages/ui`), Tailwind CSS | Tilgængelighed fra Radix, fuldt eget udtryk (skandinavisk, minimalistisk). |
 | Formularer | React Hook Form + Zod | Samme skemaer som API'et. |
 | Offentlige sider og booking | **Astro** (SSR på Workers) med React-øer | Hurtige, SEO-venlige, mobile-first sider. Kun bookingflow og kurv er interaktive. |

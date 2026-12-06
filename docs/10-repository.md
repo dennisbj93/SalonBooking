@@ -3,7 +3,7 @@
 ## Monorepo (pnpm workspaces + Turborepo)
 
 ```
-salonsystemet/
+lightbook/
 ├── CLAUDE.md
 ├── apps/
 │   ├── api/                     # Hono-Worker: REST API, DO-klasser, Queue-consumers, Workflows

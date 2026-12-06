@@ -1,0 +1,25 @@
+html, body { height: 100%; }
+body { display: flex; flex-direction: column; overflow: hidden; }
+.bar { display: flex; align-items: center; gap: 24px; padding: 10px 20px; background: #fff; border-bottom: 1px solid var(--color-border); flex-wrap: wrap; }
+.bar__logo { height: 20px; width: auto; display: block; }
+.tabs { display: inline-flex; background: var(--color-surface-muted); border-radius: 999px; padding: 4px; }
+.tabs button { border: 0; background: none; padding: 8px 16px; border-radius: 999px; font-weight: 500; color: var(--color-ink-muted); min-height: 36px; }
+.tabs button[aria-selected='true'] { background: #fff; color: var(--color-ink); box-shadow: var(--shadow-sm); }
+.note { margin: 0 0 0 auto; font-size: 12px; color: var(--color-ink-faint); }
+main { flex: 1; min-height: 0; position: relative; }
+.view { position: absolute; inset: 0; }
+.view[hidden] { display: none; }
+.view iframe { width: 100%; height: 100%; border: 0; display: block; }
+.view--booking { display: flex; align-items: center; justify-content: center; gap: 48px; background: var(--color-bg); padding: 24px; }
+.phone { width: 390px; height: min(820px, 100%); border-radius: 44px; border: 10px solid #1f1e1c; overflow: hidden; background: var(--color-bg); box-shadow: var(--shadow-lg); flex: none; }
+.hint { max-width: 280px; color: var(--color-ink-muted); }
+.hint h2 { font-family: 'Montserrat', var(--font-sans); font-weight: 800; font-size: 18px; color: var(--color-ink); margin: 0 0 8px; }
+@media (max-width: 700px) {
+  .bar { gap: 10px; padding: 8px 12px; }
+  .bar__logo { height: 15px; }
+  .tabs button { padding: 6px 10px; font-size: 13px; }
+  .note { display: none; }
+  .view--booking { padding: 0; }
+  .phone { width: 100%; height: 100%; border: 0; border-radius: 0; box-shadow: none; }
+  .hint { display: none; }
+}

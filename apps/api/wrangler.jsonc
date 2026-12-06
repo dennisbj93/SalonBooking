@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "lightbook-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "vars": {
+    // "memory" = seeded in-memory demo store (this draft). "postgres" = Hyperdrive (next step).
+    "DATA_BACKEND": "memory"
+  }
+  // Next step (see docs/05): Hyperdrive per cell, LocationCalendar Durable Object, Queues.
+  // "hyperdrive": [{ "binding": "HYPERDRIVE_CELL_1", "id": "<id>" }],
+  // "durable_objects": { "bindings": [{ "name": "LOCATION_CALENDAR", "class_name": "LocationCalendar" }] },
+}
