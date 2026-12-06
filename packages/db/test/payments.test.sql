@@ -6,8 +6,9 @@ set role test_app;
 -- 1. A balanced entry commits.
 begin;
 set local app.tenant_id = '00000000-0000-0000-0000-00000000000a';
-insert into journal_entries (tenant_id, id, number, kind, text, source_type, source_id)
-  values (app.current_tenant(), '90000000-0000-0000-0000-000000000001', 1, 'prepayment', 'Depositum', 'payment', gen_random_uuid());
+insert into journal_entries (tenant_id, id, number, kind, text, source_type, source_id, location_id)
+  values (app.current_tenant(), '90000000-0000-0000-0000-000000000001', 1, 'prepayment', 'Depositum', 'payment', gen_random_uuid(),
+          '10000000-0000-0000-0000-000000000001');
 insert into journal_lines (tenant_id, entry_id, position, account, debit, credit) values
   (app.current_tenant(), '90000000-0000-0000-0000-000000000001', 0, 'online_receivable', 30000, 0),
   (app.current_tenant(), '90000000-0000-0000-0000-000000000001', 1, 'customer_prepayments', 0, 30000);
@@ -17,8 +18,9 @@ commit;
 do $$ begin
   begin
     set local app.tenant_id = '00000000-0000-0000-0000-00000000000a';
-    insert into journal_entries (tenant_id, id, number, kind, text, source_type, source_id)
-      values (app.current_tenant(), gen_random_uuid(), 2, 'sale', 'Skæv', 'sale', '90000000-0000-0000-0000-0000000000ff');
+    insert into journal_entries (tenant_id, id, number, kind, text, source_type, source_id, location_id)
+      values (app.current_tenant(), gen_random_uuid(), 2, 'sale', 'Skæv', 'sale', '90000000-0000-0000-0000-0000000000ff',
+              '10000000-0000-0000-0000-000000000001');
     insert into journal_lines (tenant_id, entry_id, position, account, debit, credit)
       select app.current_tenant(), id, 0, 'cash', 50000, 0 from journal_entries where source_id = '90000000-0000-0000-0000-0000000000ff';
     insert into journal_lines (tenant_id, entry_id, position, account, debit, credit)

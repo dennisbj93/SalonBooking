@@ -93,3 +93,19 @@ Isolationen leveres i tre lag:
 - Migrationer er **expand/contract**: tilføj nyt, deploy kode der bruger begge, fjern gammelt i en senere release. Aldrig destruktive ændringer i samme release som kodeændringen.
 - CI kører migrationer mod en frisk database og mod en kopi af staging, og kører en RLS-test, der verificerer at **alle** tabeller med `tenant_id` har en policy.
 - Ved flere celler kører en Workflow migrationen celle for celle med status i `platform.cell_migrations`.
+
+## Flere lokationer (afdelinger)
+
+En salon kan have flere lokationer. Det, der hører til et sted, er pr. lokation; det, der hører til virksomheden, er fælles.
+
+| Pr. lokation | Fælles for salonen |
+|---|---|
+| Åbningstider, ressourcer (stole, vaske), terminaler, kasse og kontanter | Kunder, ydelseskatalog og priser, kategorier |
+| Hvilke ydelser der tilbydes (`service_locations`) | Medarbejderprofiler (én person kan arbejde flere steder) |
+| Medarbejdernes arbejdstider (`schedules` har `location_id`) | Bon- og bilagsnumre (én fortløbende serie pr. virksomhed) |
+| Salg, betalinger, udbetalinger og posteringer (`location_id`) | Kontoplan og økonomisystem |
+
+- En medarbejder hører til de lokationer, hvor vedkommende har arbejdstid. Dobbeltbooking på tværs af lokationer er umulig, fordi `no_staff_overlap` gælder pr. medarbejder og ikke pr. lokation.
+- Hver postering har lokationen som afdelingsdimension, så salonen kan se omsætning pr. afdeling i e-conomic/Dinero/Billy. Udbetalinger og kontantindsættelser er pr. lokation, fordi hver butik har sin egen kasse, og udbyderne afregner pr. butik (Adyen store).
+- Admin arbejder i én valgt lokation ad gangen (kalender, kasse, terminaler, fakturaer). Valget gemmes på enheden. Onlinebookingen spørger først om afdeling, når der er mere end én.
+- Migration: `0006_multi_location.sql`. Klientens `locationId` er et filter, ikke en rettighed: serveren afviser en lokation, der ikke tilhører sessionens tenant (og senere: som brugeren ikke har adgang til, jf. rolle-scope i [04](04-sikkerhed.md)).

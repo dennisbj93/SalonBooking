@@ -38,7 +38,11 @@ export const locations = pgTable(
     tenantId: tenantId(),
     id: uuid('id').notNull(),
     name: text('name').notNull(),
+    /** Short name for switchers and lists, e.g. "Havnen" (0006). */
+    shortName: text('short_name').notNull().default(''),
     address: text('address').notNull().default(''),
+    phone: text('phone'),
+    sortOrder: integer('sort_order').notNull().default(0),
     timeZone: text('time_zone').notNull().default('Europe/Copenhagen'),
     slotStepMinutes: integer('slot_step_minutes').notNull().default(15),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
@@ -105,6 +109,17 @@ export const serviceAddOns = pgTable(
     position: integer('position').notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.serviceId, t.addOnId] })],
+);
+
+/** Which locations offer a service (0006). */
+export const serviceLocations = pgTable(
+  'service_locations',
+  {
+    tenantId: tenantId(),
+    serviceId: uuid('service_id').notNull(),
+    locationId: uuid('location_id').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.serviceId, t.locationId] })],
 );
 
 export const serviceSegments = pgTable(
@@ -257,6 +272,7 @@ export const settlements = pgTable(
   {
     tenantId: tenantId(),
     id: uuid('id').notNull(),
+    locationId: uuid('location_id').notNull(),
     method: text('method').notNull(),
     grossAmount: money('gross_amount').notNull(),
     feeAmount: money('fee_amount').notNull().default(0),
@@ -277,6 +293,7 @@ export const payments = pgTable(
     amount: money('amount').notNull(),
     currency: char('currency', { length: 3 }).notNull().default('DKK'),
     status: text('status').notNull(),
+    locationId: uuid('location_id').notNull(),
     bookingId: uuid('booking_id'),
     saleId: uuid('sale_id'),
     providerReference: text('provider_reference'),
@@ -318,6 +335,8 @@ export const journalEntries = pgTable(
     sourceType: text('source_type').notNull(),
     sourceId: uuid('source_id').notNull(),
     bookingId: uuid('booking_id'),
+    /** Department dimension in the accounting system (0006). */
+    locationId: uuid('location_id').notNull(),
     postedAt: timestamp('posted_at', { withTimezone: true }).notNull().default(sql`now()`),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.id] })],

@@ -101,3 +101,7 @@ body { background: var(--color-bg); font-size: 15px; }
 .hero__logo { display: block; width: min(260px, 70%); height: auto; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .foot__logo { display: inline-block; height: 11px; vertical-align: -1px; margin: 0 2px; }
+
+/* Location (afdeling) choice */
+.loc-pin { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--color-surface-muted); color: var(--color-accent); }
+.chosen--location { margin-bottom: var(--space-4); border-width: 1px; border-color: var(--color-border); padding: var(--space-3) var(--space-4); }

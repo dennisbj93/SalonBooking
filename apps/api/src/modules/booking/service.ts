@@ -31,13 +31,30 @@ export function primaryLocation(ctx: Ctx): Location {
   return loc;
 }
 
+/**
+ * The location a request works on. The id may come from the client (it is a
+ * filter, not an authority): it is only accepted if it belongs to the session's
+ * tenant. Production: also checked against the user's location permissions.
+ */
+export function resolveLocation(ctx: Ctx, locationId: string | undefined | null): Location | null {
+  if (!locationId) return primaryLocation(ctx);
+  return ctx.store.location(ctx.tenantId, locationId);
+}
+
+export function toLocationDto(l: Location) {
+  return {
+    id: l.id, name: l.name, shortName: l.shortName, address: l.address, phone: l.phone,
+    timeZone: l.timeZone, slotStepMinutes: l.slotStepMinutes,
+  };
+}
+
 export function serviceDef(s: Service): ServiceDef {
   return { id: s.id, segments: s.segments };
 }
 
 /** Resolves and combines the requested services into one sequential plan. */
-function resolveServices(ctx: Ctx, serviceIds: readonly string[], channel: 'internal' | 'online') {
-  const all = ctx.store.servicesOf(ctx.tenantId);
+function resolveServices(ctx: Ctx, location: Location, serviceIds: readonly string[], channel: 'internal' | 'online') {
+  const all = ctx.store.servicesAt(ctx.tenantId, location.id);
   const services: Service[] = [];
   for (const id of serviceIds) {
     const s = all.find((x) => x.id === id);
@@ -63,7 +80,7 @@ export function openingFor(location: Location, date: string): Interval | null {
 }
 
 export function workingFor(staff: Staff, location: Location, date: string): Interval[] {
-  const h = staff.schedule[isoWeekday(date)];
+  const h = staff.schedules[location.id]?.[isoWeekday(date)];
   if (!h) return [];
   return [{ start: localToEpoch(date, h[0], location.timeZone), end: localToEpoch(date, h[1], location.timeZone) }];
 }
@@ -72,16 +89,20 @@ export function workingFor(staff: Staff, location: Location, date: string): Inte
 export function dayState(ctx: Ctx, location: Location, date: string, excludeBookingId?: string) {
   const from = startOfLocalDay(date, location.timeZone);
   const to = startOfLocalDay(addDays(date, 1), location.timeZone);
-  const bookings = ctx.store
-    .bookingsBetween(ctx.tenantId, location.id, from, to, ctx.now)
+  // Staff are busy wherever they are booked (they may work at several locations);
+  // resources (chairs, basins) belong to this location only.
+  const everywhere = ctx.store
+    .bookingsBetween(ctx.tenantId, null, from, to, ctx.now)
     .filter((b) => b.id !== excludeBookingId);
+  const bookings = everywhere.filter((b) => b.locationId === location.id);
+  const staffSegs = everywhere.flatMap((b) => b.segments);
   const segs = bookings.flatMap((b) => b.segments);
   const staff = new Map<string, StaffState>();
-  for (const s of ctx.store.staffOf(ctx.tenantId)) {
+  for (const s of ctx.store.staffAt(ctx.tenantId, location.id)) {
     staff.set(s.id, {
       id: s.id,
       working: workingFor(s, location, date),
-      busy: segs.filter((x) => x.staffId === s.id).map(({ start, end }) => ({ start, end })),
+      busy: staffSegs.filter((x) => x.staffId === s.id).map(({ start, end }) => ({ start, end })),
     });
   }
   const resources: ResourceState[] = ctx.store.resourcesOf(ctx.tenantId, location.id).map((r) => ({
@@ -99,19 +120,22 @@ export function toServiceDto(s: Service): ServiceDto {
     durationMinutes: totalMinutes(def), activeMinutes: activeMinutes(def), segments: s.segments,
     onlineBookable: s.onlineBookable, color: s.color, comboPosition: s.comboPosition,
     prepayment: { mode: s.prepayment.mode, amount: prepaymentFor(s.price, s.prepayment) },
-    addOnIds: s.addOnIds, addOnOnly: s.addOnOnly,
+    addOnIds: s.addOnIds, addOnOnly: s.addOnOnly, locationIds: s.locationIds,
   };
 }
 
 export function toStaffDto(s: Staff): StaffDto {
   const initials = s.displayName.split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase();
-  return { id: s.id, displayName: s.displayName, title: s.title, initials, color: s.color, serviceIds: s.serviceIds };
+  return {
+    id: s.id, displayName: s.displayName, title: s.title, initials, color: s.color, serviceIds: s.serviceIds,
+    locationIds: Object.keys(s.schedules),
+  };
 }
 
 export function toBookingDto(ctx: Ctx, b: Booking): BookingDto {
   const c = ctx.store.customer(ctx.tenantId, b.customerId);
   return {
-    id: b.id, status: b.status, channel: b.channel, serviceIds: b.serviceIds, staffId: b.staffId,
+    id: b.id, locationId: b.locationId, status: b.status, channel: b.channel, serviceIds: b.serviceIds, staffId: b.staffId,
     customer: { id: b.customerId, name: c?.name ?? '–', phone: c?.phone ?? null },
     start: iso(b.start), end: iso(b.end), price: b.price, note: b.note, version: b.version,
     payment: {
@@ -126,19 +150,18 @@ export function toBookingDto(ctx: Ctx, b: Booking): BookingDto {
   };
 }
 
-export function calendarDay(ctx: Ctx, date: string): CalendarDayDto {
-  const location = primaryLocation(ctx);
+export function calendarDay(ctx: Ctx, location: Location, date: string): CalendarDayDto {
   const opening = openingFor(location, date);
   // The calendar also shows no-shows (greyed out, time is free again); cancelled bookings are hidden.
   const bookings = ctx.store
     .bookingsBetween(ctx.tenantId, location.id, startOfLocalDay(date, location.timeZone), startOfLocalDay(addDays(date, 1), location.timeZone), ctx.now, true)
     .filter((b) => b.status !== 'cancelled');
-  const services = ctx.store.servicesOf(ctx.tenantId);
+  const services = ctx.store.servicesAt(ctx.tenantId, location.id);
   return {
     date,
-    location: { id: location.id, name: location.name, address: location.address, timeZone: location.timeZone, slotStepMinutes: location.slotStepMinutes },
+    location: toLocationDto(location),
     opening: opening ? { start: iso(opening.start), end: iso(opening.end) } : null,
-    staff: ctx.store.staffOf(ctx.tenantId).map((s) => ({
+    staff: ctx.store.staffAt(ctx.tenantId, location.id).map((s) => ({
       ...toStaffDto(s),
       working: workingFor(s, location, date).map((w) => ({ start: iso(w.start), end: iso(w.end) })),
     })),
@@ -153,15 +176,15 @@ export function calendarDay(ctx: Ctx, date: string): CalendarDayDto {
 
 export function availability(
   ctx: Ctx,
+  location: Location,
   q: { serviceIds: readonly string[]; date: string; staffId?: string | undefined; channel: 'internal' | 'online' },
 ): Result<SlotDto[]> {
-  const location = primaryLocation(ctx);
-  const combo = resolveServices(ctx, q.serviceIds, q.channel);
+  const combo = resolveServices(ctx, location, q.serviceIds, q.channel);
   if (!combo) return { ok: false, status: 404, error: 'service_not_found' };
   const opening = openingFor(location, q.date);
   if (!opening) return { ok: true, value: [] };
   const { staff, resources } = dayState(ctx, location, q.date);
-  const qualified = ctx.store.staffOf(ctx.tenantId).filter((s) => canDoAll(s, q.serviceIds));
+  const qualified = ctx.store.staffAt(ctx.tenantId, location.id).filter((s) => canDoAll(s, q.serviceIds));
   const slots = findSlots({
     service: combo.def,
     opening: [opening],
@@ -178,9 +201,8 @@ function localDate(location: Location, ms: number): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: location.timeZone }).format(ms);
 }
 
-function suggestAfter(ctx: Ctx, serviceIds: readonly string[], staffId: string, start: number, channel: 'internal' | 'online'): SlotDto | undefined {
-  const location = primaryLocation(ctx);
-  const res = availability(ctx, { serviceIds, staffId, date: localDate(location, start), channel });
+function suggestAfter(ctx: Ctx, location: Location, serviceIds: readonly string[], staffId: string, start: number, channel: 'internal' | 'online'): SlotDto | undefined {
+  const res = availability(ctx, location, { serviceIds, staffId, date: localDate(location, start), channel });
   if (!res.ok) return undefined;
   // Nearest free time to the one requested (before or after).
   let best: SlotDto | undefined;
@@ -191,6 +213,7 @@ function suggestAfter(ctx: Ctx, serviceIds: readonly string[], staffId: string, 
 }
 
 interface PlaceRequest {
+  location: Location;
   serviceIds: readonly string[];
   staffId: string;
   start: number;
@@ -199,10 +222,13 @@ interface PlaceRequest {
 }
 
 function planBooking(ctx: Ctx, req: PlaceRequest) {
-  const location = primaryLocation(ctx);
-  const combo = resolveServices(ctx, req.serviceIds, req.channel);
+  const { location } = req;
+  const combo = resolveServices(ctx, location, req.serviceIds, req.channel);
   const staffRow = ctx.store.staffOf(ctx.tenantId).find((s) => s.id === req.staffId);
   if (!combo || !staffRow) return { ok: false as const, status: 404 as const, error: 'not_found' };
+  if (!staffRow.schedules[location.id]) {
+    return { ok: false as const, status: 409 as const, error: 'slot_unavailable', reason: 'not_at_location' as const };
+  }
   if (!canDoAll(staffRow, req.serviceIds)) {
     return { ok: false as const, status: 409 as const, error: 'slot_unavailable', reason: 'not_qualified' as const };
   }
@@ -225,7 +251,7 @@ function planBooking(ctx: Ctx, req: PlaceRequest) {
   if (!res.ok) {
     return {
       ok: false as const, status: 409 as const, error: 'slot_unavailable', reason: res.reason,
-      suggestion: suggestAfter(ctx, req.serviceIds, staffRow.id, req.start, req.channel),
+      suggestion: suggestAfter(ctx, location, req.serviceIds, staffRow.id, req.start, req.channel),
     };
   }
   return { ok: true as const, combo, location, placement: res };
@@ -234,7 +260,7 @@ function planBooking(ctx: Ctx, req: PlaceRequest) {
 export function createBooking(
   ctx: Ctx,
   req: {
-    serviceIds: readonly string[]; staffId: string; start: number; channel: 'internal' | 'online';
+    location: Location; serviceIds: readonly string[]; staffId: string; start: number; channel: 'internal' | 'online';
     customer?: { name: string; phone?: string | undefined; email?: string | undefined };
     note?: string | undefined; asHold?: boolean;
   },
@@ -274,7 +300,8 @@ export function moveBooking(ctx: Ctx, id: string, req: { staffId: string; start:
   const current = ctx.store.booking(ctx.tenantId, id);
   if (!current) return { ok: false, status: 404, error: 'not_found' };
   if (current.version !== req.version) return { ok: false, status: 409, error: 'conflict', reason: 'version_conflict' };
-  const plan = planBooking(ctx, { serviceIds: current.serviceIds, staffId: req.staffId, start: req.start, channel: 'internal', excludeBookingId: id });
+  const location = ctx.store.location(ctx.tenantId, current.locationId)!;
+  const plan = planBooking(ctx, { location, serviceIds: current.serviceIds, staffId: req.staffId, start: req.start, channel: 'internal', excludeBookingId: id });
   if (!plan.ok) return plan;
   const before = structuredClone(current);
   const next: Booking = {

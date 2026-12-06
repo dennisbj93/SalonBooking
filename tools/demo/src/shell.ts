@@ -4,14 +4,14 @@ import './shell.css';
 
 // One API instance for both frames, so online bookings appear in the calendar.
 // The shell also notes the latest online booking so the calendar can jump to it.
-let lastOnline: { date: string; bookingId: string } | null = null;
+let lastOnline: { date: string; bookingId: string; locationId: string } | null = null;
 (window as Window & { __lightbookApi?: unknown }).__lightbookApi = {
   async request(path: string, init?: RequestInit) {
     const res = await app.request(path, init);
     if (init?.method === 'POST' && /^\/public\/v1\/salons\/[^/]+\/bookings$/.test(path) && res.status === 201) {
-      const body = (await res.clone().json()) as { id: string; start: string };
+      const body = (await res.clone().json()) as { id: string; start: string; locationId: string };
       const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Copenhagen' }).format(new Date(body.start));
-      lastOnline = { date, bookingId: body.id };
+      lastOnline = { date, bookingId: body.id, locationId: body.locationId };
     }
     return res;
   },

@@ -34,7 +34,7 @@ export function CheckoutPanel({ booking, data, onBack, onPaid }: {
   const [error, setError] = useState<string | null>(null);
   const split = rows.length > 1;
 
-  useEffect(() => { void api.terminals().then((r) => setTerminals(r.terminals)); }, []);
+  useEffect(() => { void api.terminals(booking.locationId).then((r) => setTerminals(r.terminals)); }, [booking.locationId]);
 
   // With one row, the amount follows what is due.
   useEffect(() => {

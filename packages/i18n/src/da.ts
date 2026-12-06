@@ -16,6 +16,9 @@ export const da = {
   'nav.settings': 'Indstillinger',
   'nav.comingSoon': 'Kommer snart',
   'nav.menu': 'Menu',
+  'location.label': 'Afdeling',
+  'location.switch': 'Skift afdeling',
+  'location.current': 'Du arbejder i {name}',
   'nav.closeMenu': 'Luk menu',
 
   'calendar.today': 'I dag',
@@ -80,8 +83,12 @@ export const da = {
   'reason.outside_opening_hours': 'uden for åbningstid',
   'reason.not_qualified': 'medarbejderen udfører ikke ydelsen',
   'reason.version_conflict': 'bookingen er ændret af en anden – genindlæs',
+  'reason.not_at_location': 'medarbejderen arbejder ikke i denne afdeling',
   'reason.unknown': 'ukendt fejl',
 
+  'online.chooseLocation': 'Vælg afdeling',
+  'online.locationHint': 'Hvor vil du gerne klippes?',
+  'online.at': 'hos {name}',
   'online.chooseService': 'Vælg behandling',
   'online.addOnsTitle': 'Vil du tilføje noget?',
   'online.addOnsHint': 'Tilvalg',

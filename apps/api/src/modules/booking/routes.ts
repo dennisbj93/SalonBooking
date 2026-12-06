@@ -27,12 +27,28 @@ bookingRoutes.get('/salon', (c) => {
   return c.json({ name: t.name, logoUrl: t.logoUrl, markUrl: t.markUrl });
 });
 
-bookingRoutes.get('/calendar', zValidator('query', z.object({ date: isoDate })), (c) => {
-  return c.json(booking.calendarDay(ctxOf(c), c.req.valid('query').date));
+/** The salon's locations (afdelinger) for the location switcher. */
+bookingRoutes.get('/locations', (c) => {
+  const ctx = ctxOf(c);
+  return c.json({ locations: ctx.store.locationsOf(ctx.tenantId).map(booking.toLocationDto) });
+});
+
+const locationNotFound = { error: 'location_not_found' } as const;
+
+bookingRoutes.get('/calendar', zValidator('query', z.object({ date: isoDate, locationId: z.string().optional() })), (c) => {
+  const ctx = ctxOf(c);
+  const q = c.req.valid('query');
+  const location = booking.resolveLocation(ctx, q.locationId);
+  if (!location) return c.json(locationNotFound, 404);
+  return c.json(booking.calendarDay(ctx, location, q.date));
 });
 
 bookingRoutes.get('/availability', zValidator('query', AvailabilityQuery), (c) => {
-  const res = booking.availability(ctxOf(c), { ...c.req.valid('query'), channel: 'internal' });
+  const ctx = ctxOf(c);
+  const q = c.req.valid('query');
+  const location = booking.resolveLocation(ctx, q.locationId);
+  if (!location) return c.json(locationNotFound, 404);
+  const res = booking.availability(ctx, location, { ...q, channel: 'internal' });
   if (!res.ok) return c.json(...fail(res));
   return c.json({ slots: res.value });
 });
@@ -40,8 +56,10 @@ bookingRoutes.get('/availability', zValidator('query', AvailabilityQuery), (c) =
 bookingRoutes.post('/bookings', tenantScope, zValidator('json', CreateBookingRequest), (c) => {
   const body = c.req.valid('json');
   const ctx = ctxOf(c);
+  const location = booking.resolveLocation(ctx, body.locationId);
+  if (!location) return c.json(locationNotFound, 404);
   const res = booking.createBooking(ctx, {
-    serviceIds: body.serviceIds, staffId: body.staffId, start: Date.parse(body.start), channel: 'internal',
+    location, serviceIds: body.serviceIds, staffId: body.staffId, start: Date.parse(body.start), channel: 'internal',
     customer: body.customer, note: body.note,
   });
   if (!res.ok) return c.json(...fail(res));

@@ -52,10 +52,21 @@ export class MemoryStore {
     return this.tenants.find((t) => t.id === tenantId) ?? null;
   }
   locationsOf(tenantId: string) {
-    return this.locations.filter((l) => l.tenantId === tenantId);
+    return this.locations.filter((l) => l.tenantId === tenantId).sort((a, b) => a.sortOrder - b.sortOrder);
+  }
+  location(tenantId: string, id: string) {
+    return this.locations.find((l) => l.tenantId === tenantId && l.id === id) ?? null;
   }
   staffOf(tenantId: string) {
     return this.staff.filter((s) => s.tenantId === tenantId);
+  }
+  /** Staff with working hours at the location. */
+  staffAt(tenantId: string, locationId: string) {
+    return this.staffOf(tenantId).filter((s) => !!s.schedules[locationId]);
+  }
+  /** Services offered at the location. */
+  servicesAt(tenantId: string, locationId: string) {
+    return this.servicesOf(tenantId).filter((s) => s.locationIds.includes(locationId));
   }
   resourcesOf(tenantId: string, locationId: string) {
     return this.resources.filter((r) => r.tenantId === tenantId && r.locationId === locationId);
@@ -73,12 +84,12 @@ export class MemoryStore {
     return this.bookings.find((b) => b.tenantId === tenantId && b.id === id) ?? null;
   }
 
-  /** Bookings (incl. live holds) overlapping [from, to) at a location. */
-  bookingsBetween(tenantId: string, locationId: string, from: number, to: number, now: number, includeCancelled = false) {
+  /** Bookings (incl. live holds) overlapping [from, to) at a location (null = all locations). */
+  bookingsBetween(tenantId: string, locationId: string | null, from: number, to: number, now: number, includeCancelled = false) {
     return this.bookings.filter(
       (b) =>
         b.tenantId === tenantId &&
-        b.locationId === locationId &&
+        (locationId === null || b.locationId === locationId) &&
         (includeCancelled ? b.status !== 'held' || isActive(b, now) : isActive(b, now)) &&
         overlaps(b, { start: from, end: to }),
     );

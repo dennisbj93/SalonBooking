@@ -14,7 +14,7 @@ const pct = (bp: number) => (bp / 100).toLocaleString('da-DK');
 /** The credit dialog works on the kasse's sale shape. */
 function asSale(inv: InvoiceDto): SaleDto {
   return {
-    id: inv.id, number: inv.number, at: inv.at, bookingId: inv.bookingId, customer: inv.customer,
+    id: inv.id, number: inv.number, at: inv.at, locationId: inv.locationId, bookingId: inv.bookingId, customer: inv.customer,
     kind: inv.kind, creditOfNumber: inv.creditOfNumber,
     creditedLines: inv.lines.filter((l) => l.credited).map((l) => l.position),
     total: inv.total, appliedPrepayment: inv.appliedPrepayment, change: inv.change,
