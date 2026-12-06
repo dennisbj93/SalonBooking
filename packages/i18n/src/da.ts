@@ -15,6 +15,8 @@ export const da = {
   'nav.reports': 'Rapporter',
   'nav.settings': 'Indstillinger',
   'nav.comingSoon': 'Kommer snart',
+  'nav.menu': 'Menu',
+  'nav.closeMenu': 'Luk menu',
 
   'calendar.today': 'I dag',
   'calendar.previousDay': 'Forrige dag',
