@@ -1,8 +1,8 @@
 import { addDays, isoWeekday, kr, localToEpoch, MINUTE, money, startOfLocalDay, todayIn, type PaymentMethod, type ServiceSegmentDef } from '@lightbook/domain';
-import { createBooking, primaryLocation, type Ctx } from '../modules/booking/service';
+import { createBooking, type Ctx } from '../modules/booking/service';
 import { checkoutBooking, creditSale, handleTerminalResult, markNoShow, recordOnlinePrepayment, settle } from '../modules/payments/service';
 import { MemoryStore } from './memory';
-import type { Service, Staff } from './types';
+import type { Location, Service, Staff } from './types';
 
 /**
  * Demo tenant: the pilot salon Frisør Linding (name and logo; services, staff and customers are made up). Bookings are generated relative
@@ -11,8 +11,12 @@ import type { Service, Staff } from './types';
 export const DEMO_TENANT_ID = '01938a6e-0000-7000-8000-000000000001';
 export const DEMO_SLUG = 'frisor-linding';
 const LOC = '01938a6e-0000-7000-8000-0000000000a1';
+/** Second, made-up department so the demo shows several locations. */
+const LOC2 = '01938a6e-0000-7000-8000-0000000000a2';
+export const DEMO_LOCATION_IDS = [LOC, LOC2] as const;
 const TZ = 'Europe/Copenhagen';
 export const DEMO_TERMINAL_ID = '01938a6e-0000-7000-800c-000000000001';
+export const DEMO_TERMINAL_2_ID = '01938a6e-0000-7000-800c-000000000002';
 
 const seg = (label: string, minutes: number, blocksStaff: boolean, resourceType: string | null): ServiceSegmentDef => ({
   label, minutes, blocksStaff, resourceType,
@@ -28,14 +32,26 @@ export function createDemoStore(now: number = Date.now()): MemoryStore {
     id: T, slug: DEMO_SLUG, name: 'Frisør Linding', tagline: 'Klip, farve og pleje', cvr: null, email: null,
     logoUrl: 'demo/linding-logo.png', markUrl: 'demo/linding-mark.png',
   });
-  store.locations.push({
-    tenantId: T, id: LOC, name: 'Frisør Linding', address: '', timeZone: TZ, slotStepMinutes: 15,
-    openingHours: { 1: [540, 1080], 2: [540, 1080], 3: [540, 1080], 4: [540, 1140], 5: [540, 1080], 6: [540, 900] },
-  });
+  store.locations.push(
+    {
+      tenantId: T, id: LOC, name: 'Frisør Linding', shortName: 'Hovedsalonen', address: '', phone: null, sortOrder: 1,
+      timeZone: TZ, slotStepMinutes: 15,
+      openingHours: { 1: [540, 1080], 2: [540, 1080], 3: [540, 1080], 4: [540, 1140], 5: [540, 1080], 6: [540, 900] },
+    },
+    {
+      tenantId: T, id: LOC2, name: 'Frisør Linding Havnen', shortName: 'Havnen', address: 'Havnegade 4', phone: null, sortOrder: 2,
+      timeZone: TZ, slotStepMinutes: 15,
+      openingHours: { 2: [600, 1080], 3: [600, 1080], 4: [600, 1140], 5: [600, 1080], 6: [540, 840] },
+    },
+  );
   ['Stol 1', 'Stol 2', 'Stol 3', 'Stol 4', 'Stol 5'].forEach((name) =>
     store.resources.push({ tenantId: T, id: id('0c'), locationId: LOC, type: 'chair', name }),
   );
   ['Vask 1', 'Vask 2'].forEach((name) => store.resources.push({ tenantId: T, id: id('0d'), locationId: LOC, type: 'wash', name }));
+  ['Stol 1', 'Stol 2', 'Stol 3'].forEach((name) =>
+    store.resources.push({ tenantId: T, id: id('0c'), locationId: LOC2, type: 'chair', name }),
+  );
+  store.resources.push({ tenantId: T, id: id('0d'), locationId: LOC2, type: 'wash', name: 'Vask' });
 
   const cat = (name: string, sortOrder: number) => {
     const c = { tenantId: T, id: id('0a'), name, sortOrder };
@@ -53,6 +69,7 @@ export function createDemoStore(now: number = Date.now()): MemoryStore {
     const s: Service = {
       tenantId: T, id: id('0b'), categoryId, name, description, price: kr(price), vatRateBp: 2500, onlineBookable: true, color, segments,
       comboPosition: comboPositionOf[categoryId] ?? 50, prepayment: { mode: 'none' }, addOnIds: [], addOnOnly: false,
+      locationIds: [LOC, LOC2],
     };
     store.services.push(s);
     return s;
@@ -100,9 +117,13 @@ export function createDemoStore(now: number = Date.now()): MemoryStore {
   bundfarve.prepayment = { mode: 'deposit', percentBp: 2500 };
   striber.prepayment = { mode: 'full' };
 
+  // The smaller Havnen department does not offer foils or children's cuts.
+  striber.locationIds = [LOC];
+  boerneklip.locationIds = [LOC];
+
   const all = store.services.map((s) => s.id);
-  const staff = (displayName: string, title: string, color: string, schedule: Staff['schedule'], serviceIds: string[]): Staff => {
-    const s: Staff = { tenantId: T, id: id('01'), displayName, title, color, schedule, serviceIds };
+  const staff = (displayName: string, title: string, color: string, schedules: Staff['schedules'], serviceIds: string[]): Staff => {
+    const s: Staff = { tenantId: T, id: id('01'), displayName, title, color, schedules, serviceIds };
     store.staff.push(s);
     return s;
   };
@@ -110,14 +131,25 @@ export function createDemoStore(now: number = Date.now()): MemoryStore {
     1: [from, to] as [number, number], 2: [from, to] as [number, number], 3: [from, to] as [number, number],
     4: [from, to + 60] as [number, number], 5: [from, to] as [number, number], ...(sat ? { 6: sat } : {}),
   });
-  staff('Anna Holm', 'Senior frisør', '#5f7d6b', weekdays(540, 1020, [540, 900]), all.filter((x) => x !== skaeg.id && x !== herreSkaeg.id));
-  staff('Mikkel Dahl', 'Frisør', '#a07855', { 2: [600, 1080], 3: [600, 1080], 4: [600, 1140], 5: [600, 1080], 6: [540, 900] }, all);
-  staff('Sofie Lund', 'Frisør', '#7c6f9c', weekdays(540, 1020), [dameklip.id, herreklip.id, boerneklip.id, farveKlip.id, bundfarve.id, striber.id, vaskFoen.id]);
-  staff('Jonas Berg', 'Barber', '#4f6f86', weekdays(570, 1050, [540, 900]), [herreklip.id, boerneklip.id, skaeg.id, herreSkaeg.id]);
+  staff('Anna Holm', 'Senior frisør', '#5f7d6b', { [LOC]: weekdays(540, 1020, [540, 900]) }, all.filter((x) => x !== skaeg.id && x !== herreSkaeg.id));
+  // Mikkel splits his week: Tuesday, Wednesday and Saturday in the main salon, Thursday and Friday at Havnen.
+  staff('Mikkel Dahl', 'Frisør', '#a07855', {
+    [LOC]: { 2: [600, 1080], 3: [600, 1080], 6: [540, 900] },
+    [LOC2]: { 4: [600, 1140], 5: [600, 1080] },
+  }, all);
+  staff('Sofie Lund', 'Frisør', '#7c6f9c', { [LOC]: weekdays(540, 1020) }, [dameklip.id, herreklip.id, boerneklip.id, farveKlip.id, bundfarve.id, striber.id, vaskFoen.id]);
+  staff('Jonas Berg', 'Barber', '#4f6f86', { [LOC]: weekdays(570, 1050, [540, 900]) }, [herreklip.id, boerneklip.id, skaeg.id, herreSkaeg.id]);
+  staff('Laura Friis', 'Frisør', '#b0697a', {
+    [LOC2]: { 2: [600, 1080], 3: [600, 1080], 4: [600, 1140], 5: [600, 1080], 6: [540, 840] },
+  }, all.filter((x) => x !== skaeg.id && x !== herreSkaeg.id));
+  staff('Kristoffer Møller', 'Barber', '#6b7f4a', {
+    [LOC2]: { 2: [600, 1080], 3: [600, 1080], 4: [600, 1080], 5: [600, 1080], 6: [540, 840] },
+  }, [herreklip.id, skaeg.id, herreSkaeg.id, vaskFoen.id]);
 
   store.terminals.push(
     { tenantId: T, id: DEMO_TERMINAL_ID, locationId: LOC, name: 'Terminal ved disken', provider: 'test' },
     { tenantId: T, id: id('0c'), locationId: LOC, name: 'Terminal ved vask', provider: 'test' },
+    { tenantId: T, id: DEMO_TERMINAL_2_ID, locationId: LOC2, name: 'Terminal Havnen', provider: 'test' },
   );
 
   seedBookings(store, now, { dameklip, herreklip, boerneklip, farveKlip, bundfarve, striber, vaskFoen, skaeg, herreSkaeg });
@@ -136,34 +168,33 @@ function seedBookings(store: MemoryStore, now: number, s: Record<string, Service
   const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)]!;
   // Use a context where "now" is far in the past so the seed may fill today's morning too.
   const ctx: Ctx = { store, tenantId: DEMO_TENANT_ID, now: now - 7 * 24 * 60 * MINUTE, actor: 'seed' };
-  const location = primaryLocation(ctx);
   const today = todayIn(TZ, now);
   const weighted: Service[] = [s.dameklip!, s.dameklip!, s.herreklip!, s.herreklip!, s.farveKlip!, s.bundfarve!, s.striber!, s.vaskFoen!, s.boerneklip!, s.herreSkaeg!, s.skaeg!];
   const fillers: Service[] = [s.herreklip!, s.boerneklip!, s.skaeg!];
 
-  for (let d = -1; d < 14; d++) {
+  for (const location of store.locationsOf(DEMO_TENANT_ID)) for (let d = -1; d < 14; d++) {
     const date = addDays(today, d);
     const density = d <= 1 ? 0.8 : d < 5 ? 0.4 : 0.3;
-    for (const member of store.staffOf(DEMO_TENANT_ID)) {
-      const h = member.schedule[isoWeekday(date)];
+    for (const member of store.staffAt(DEMO_TENANT_ID, location.id)) {
+      const h = member.schedules[location.id]?.[isoWeekday(date)];
       if (!h) continue;
       let cursor = localToEpoch(date, h[0], location.timeZone);
       const end = localToEpoch(date, h[1], location.timeZone);
       while (cursor < end) {
         if (rnd() > density) { cursor += (15 + Math.floor(rnd() * 3) * 15) * MINUTE; continue; }
-        const service = pick(weighted.filter((x) => member.serviceIds.includes(x.id)));
+        const service = pick(weighted.filter((x) => member.serviceIds.includes(x.id) && x.locationIds.includes(location.id)));
         const combo = [service];
         // Some clients combine services: roots + cut, cut + beard.
         if (service === s.bundfarve && member.serviceIds.includes(s.dameklip!.id) && rnd() < 0.5) combo.push(s.dameklip!);
         if (service === s.herreklip && member.serviceIds.includes(s.skaeg!.id) && rnd() < 0.4) combo.push(s.skaeg!);
-        const res = book(ctx, store, combo, member.id, cursor, rnd);
+        const res = book(ctx, location, combo, member.id, cursor, rnd);
         if (!res) { cursor += 15 * MINUTE; continue; }
         const firstActive = res.segments.find((x) => x.blocksStaff);
         const processing = res.segments.find((x) => !x.blocksStaff);
         if (processing && firstActive && rnd() < 0.8) {
           // Put a short service into the processing time – the core showcase.
-          const filler = pick(fillers.filter((x) => member.serviceIds.includes(x.id)));
-          if (filler) book(ctx, store, [filler], member.id, processing.start, rnd);
+          const options = fillers.filter((x) => member.serviceIds.includes(x.id) && x.locationIds.includes(location.id));
+          if (options.length) book(ctx, location, [pick(options)], member.id, processing.start, rnd);
         }
         cursor = res.end;
       }
@@ -171,12 +202,12 @@ function seedBookings(store: MemoryStore, now: number, s: Record<string, Service
   }
 }
 
-function book(ctx: Ctx, store: MemoryStore, services: Service[], staffId: string, start: number, rnd: () => number) {
+function book(ctx: Ctx, location: Location, services: Service[], staffId: string, start: number, rnd: () => number) {
   const first = FIRST[Math.floor(rnd() * FIRST.length)]!;
   const last = LAST[Math.floor(rnd() * LAST.length)]!;
   const phone = `+45 ${20 + Math.floor(rnd() * 79)} ${10 + Math.floor(rnd() * 89)} ${10 + Math.floor(rnd() * 89)} ${10 + Math.floor(rnd() * 89)}`;
   const res = createBooking(ctx, {
-    serviceIds: services.map((x) => x.id), staffId, start, channel: rnd() < 0.45 ? 'online' : 'internal',
+    location, serviceIds: services.map((x) => x.id), staffId, start, channel: rnd() < 0.45 ? 'online' : 'internal',
     customer: { name: `${first} ${last}`, phone },
   });
   if (!res.ok) return null;
@@ -213,7 +244,8 @@ function seedCheckouts(store: MemoryStore, now: number) {
     const at = b.end + Math.floor(rnd() * 5) * MINUTE;
     const payments = due > 0 ? [{ method, amount: money(amount) }] : [];
     if (!payments.length) payments.push({ method: 'cash', amount: money(0) });
-    const res = checkoutBooking(ctx, b, { payments: payments.filter((p) => p.amount.amount > 0), terminalId: DEMO_TERMINAL_ID, phone: '+4520000000' }, at);
+    const terminalId = b.locationId === LOC ? DEMO_TERMINAL_ID : DEMO_TERMINAL_2_ID;
+    const res = checkoutBooking(ctx, b, { payments: payments.filter((p) => p.amount.amount > 0), terminalId, phone: '+4520000000' }, at);
     if (res.ok && res.value.kind === 'awaiting_terminal') handleTerminalResult(ctx, res.value.attempt.id, { outcome: 'authorised' }, at + MINUTE);
   }
   // One unhappy customer got the last treatment of a combination credited.
@@ -221,7 +253,9 @@ function seedCheckouts(store: MemoryStore, now: number) {
   if (combo) creditSale(ctx, combo.id, { lines: [combo.lines.length - 1] }, combo.at + 30 * MINUTE);
   // Payouts arrive the next morning; yesterday's cash went to the bank at closing.
   const morning = startOfLocalDay(todayIn(TZ, now), TZ) + 6 * 60 * MINUTE;
-  for (const m of ['terminal_card', 'mobilepay', 'online_card', 'external_card', 'cash'] as const) settle(ctx, m, Math.min(morning, now));
+  for (const loc of DEMO_LOCATION_IDS) {
+    for (const m of ['terminal_card', 'mobilepay', 'online_card', 'external_card', 'cash'] as const) settle(ctx, m, loc, Math.min(morning, now));
+  }
   // Sequential numbers in time order (they were generated per booking above).
   const byTime = <T extends { at: number; number: number; tenantId: string }>(xs: T[]) =>
     xs.filter((x) => x.tenantId === DEMO_TENANT_ID).sort((a, b) => a.at - b.at).forEach((x, i) => (x.number = i + 1));

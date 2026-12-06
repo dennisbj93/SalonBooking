@@ -1,11 +1,11 @@
 import { zValidator } from '@hono/zod-validator';
-import { CheckoutRequest, CreditRequest, InvoiceQuery, isoDate, NoShowRequest, SettleRequest, TerminalEventRequest } from '@lightbook/contracts';
+import { CheckoutRequest, CreditRequest, InvoiceQuery, isoDate, LocationFilter, NoShowRequest, SettleRequest, TerminalEventRequest } from '@lightbook/contracts';
 import { addDays, money, startOfLocalDay } from '@lightbook/domain';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../../env';
 import { idempotency } from '../../middleware/idempotency';
-import { primaryLocation } from '../booking/service';
+import { primaryLocation, resolveLocation } from '../booking/service';
 import * as pay from './service';
 
 /** Kasse (checkout), terminals and bookkeeping. Tenant always comes from the session. */
@@ -33,7 +33,18 @@ paymentRoutes.post('/bookings/:id/checkout', tenantScope, zValidator('json', Che
     : c.json({ kind: 'awaiting_terminal', attempt: pay.toAttemptDto(ctx, res.value.attempt) }, 202);
 });
 
-paymentRoutes.get('/terminals', (c) => c.json({ terminals: pay.terminalsWithState(ctxOf(c)), appRequests: pay.liveAppRequests(ctxOf(c)) }));
+/** Optional ?locationId= filter; validated against the session's tenant. Returns undefined when unknown. */
+function locationFilter(ctx: pay.PayCtx, id: string | undefined): string | null | undefined {
+  if (!id) return null;
+  return resolveLocation(ctx, id)?.id;
+}
+
+paymentRoutes.get('/terminals', zValidator('query', LocationFilter), (c) => {
+  const ctx = ctxOf(c);
+  const loc = locationFilter(ctx, c.req.valid('query').locationId);
+  if (loc === undefined) return c.json({ error: 'location_not_found' }, 404);
+  return c.json({ terminals: pay.terminalsWithState(ctx, loc), appRequests: pay.liveAppRequests(ctx, loc) });
+});
 
 paymentRoutes.get('/terminal-attempts/:id', (c) => {
   const ctx = ctxOf(c);
@@ -61,17 +72,22 @@ paymentRoutes.post('/terminal-attempts/:id/test-event', zValidator('json', Termi
   return c.json(pay.toAttemptDto(ctx, res.value));
 });
 
-paymentRoutes.get('/accounting/day', zValidator('query', z.object({ date: isoDate })), (c) => {
+paymentRoutes.get('/accounting/day', zValidator('query', z.object({ date: isoDate, locationId: z.string().optional() })), (c) => {
   const ctx = ctxOf(c);
-  const { date } = c.req.valid('query');
+  const { date, locationId } = c.req.valid('query');
+  const loc = locationFilter(ctx, locationId);
+  if (loc === undefined) return c.json({ error: 'location_not_found' }, 404);
   const tz = primaryLocation(ctx).timeZone;
-  return c.json({ date, ...pay.dayReport(ctx, startOfLocalDay(date, tz), startOfLocalDay(addDays(date, 1), tz)) });
+  return c.json({ date, ...pay.dayReport(ctx, startOfLocalDay(date, tz), startOfLocalDay(addDays(date, 1), tz), loc) });
 });
 
 /** DRAFT ONLY: simulates a payout from the provider (production: nightly settlement workflow). */
 paymentRoutes.post('/accounting/settlements', tenantScope, zValidator('json', SettleRequest), (c) => {
   const ctx = ctxOf(c);
-  const res = pay.settle(ctx, c.req.valid('json').method);
+  const body = c.req.valid('json');
+  const location = resolveLocation(ctx, body.locationId);
+  if (!location) return c.json({ error: 'location_not_found' }, 404);
+  const res = pay.settle(ctx, body.method, location.id);
   if (!res.ok) return c.json(...fail(res));
   return c.json({ id: res.value.id, gross: res.value.gross, fee: res.value.fee }, 201);
 });
@@ -100,7 +116,9 @@ paymentRoutes.get('/invoices', zValidator('query', InvoiceQuery), (c) => {
   const q = c.req.valid('query');
   const tz = primaryLocation(ctx).timeZone;
   return c.json({
-    invoices: pay.listInvoices(ctx, { from: startOfLocalDay(q.from, tz), to: startOfLocalDay(addDays(q.to, 1), tz), text: q.q, kind: q.kind }),
+    invoices: pay.listInvoices(ctx, {
+      from: startOfLocalDay(q.from, tz), to: startOfLocalDay(addDays(q.to, 1), tz), text: q.q, kind: q.kind, locationId: q.locationId,
+    }),
   });
 });
 

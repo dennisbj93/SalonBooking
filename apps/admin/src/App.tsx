@@ -7,6 +7,8 @@ import { InvoicesPage } from './invoices/InvoicesPage';
 import { PosPage } from './pos/PosPage';
 import { TerminalSimulator } from './pos/TerminalSimulator';
 import { useSalon } from './lib/useSalon';
+import { useLocations } from './lib/location';
+import { LocationSwitch } from './LocationSwitch';
 
 type Page = 'calendar' | 'kasse' | 'fakturaer';
 const NAV: Array<{ key: MessageKey; icon: IconName; page?: Page }> = [
@@ -31,6 +33,7 @@ export function App() {
   const [{ page, invoiceId }, setRoute] = useState(route);
   const [menuOpen, setMenuOpen] = useState(false);
   const salon = useSalon();
+  const { current: location } = useLocations();
   const go = (hash: string) => {
     setMenuOpen(false);
     window.history.pushState(null, '', hash || window.location.pathname + window.location.search);
@@ -42,6 +45,12 @@ export function App() {
     window.addEventListener('hashchange', onHash);
     window.addEventListener('popstate', onHash);
     return () => { window.removeEventListener('hashchange', onHash); window.removeEventListener('popstate', onHash); };
+  }, []);
+  // Pages can open the menu (e.g. the location chip in the phone toolbar).
+  useEffect(() => {
+    const open = () => setMenuOpen(true);
+    window.addEventListener('lightbook:open-menu', open);
+    return () => window.removeEventListener('lightbook:open-menu', open);
   }, []);
   useEffect(() => {
     if (!menuOpen) return;
@@ -66,6 +75,7 @@ export function App() {
             </>
           )}
         </div>
+        <LocationSwitch variant="sidebar" />
         <nav className="nav">
           {NAV.map((item) => (
             <a
@@ -104,7 +114,8 @@ export function App() {
           </div>
         </div>
       </aside>
-      <main className="main">
+      {/* Every page reloads for the chosen location. */}
+      <main className="main" key={`main-${location?.id ?? ''}`}>
         {page === 'calendar' && <CalendarPage />}
         {page === 'kasse' && <PosPage onOpenInvoice={(id) => go(`#fakturaer/${id}`)} />}
         {page === 'fakturaer' && <InvoicesPage openId={invoiceId} onOpen={(id) => go(id ? `#fakturaer/${id}` : '#fakturaer')} />}
@@ -119,6 +130,7 @@ export function App() {
                 <Icon name="close" />
               </button>
             </div>
+            <LocationSwitch variant="sheet" onPicked={() => setMenuOpen(false)} />
             <nav className="menu-sheet__list">
               {[...NAV, { key: 'nav.settings' as MessageKey, icon: 'settings' as IconName, page: undefined }].map((item) => (
                 <a
@@ -151,7 +163,7 @@ export function App() {
           </div>
         </div>
       )}
-      <TerminalSimulator />
+      <TerminalSimulator key={`terminal-${location?.id ?? ''}`} />
     </div>
   );
 }

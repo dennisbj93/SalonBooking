@@ -8,13 +8,19 @@ export interface Tenant { id: string; slug: string; name: string; tagline: strin
   markUrl: string | null }
 export interface Location {
   tenantId: string; id: string; name: string; address: string; timeZone: string; slotStepMinutes: number;
+  /** Short name shown in the location switcher and online booking (e.g. "Havnen"). */
+  shortName: string; phone: string | null; sortOrder: number;
   /** ISO weekday → [openMinute, closeMinute] in local time; missing = closed. */
   openingHours: Partial<Record<number, [number, number]>>;
 }
 export interface Staff {
   tenantId: string; id: string; displayName: string; title: string; color: string;
-  /** ISO weekday → [startMinute, endMinute] at the location. */
-  schedule: Partial<Record<number, [number, number]>>;
+  /**
+   * Working hours per location: location id → ISO weekday → [startMinute, endMinute].
+   * A staff member belongs to every location they have hours at, and may work at
+   * several (bookings across locations can never overlap for the same person).
+   */
+  schedules: Record<string, Partial<Record<number, [number, number]>>>;
   serviceIds: string[];
 }
 export interface Resource { tenantId: string; id: string; locationId: string; type: string; name: string }
@@ -29,6 +35,8 @@ export interface Service {
   addOnIds: string[];
   /** Only offered as an add-on online, never as the first choice (e.g. Hårkur). */
   addOnOnly: boolean;
+  /** Locations that offer the service (service_locations). */
+  locationIds: string[];
 }
 export interface Customer { tenantId: string; id: string; name: string; phone: string | null; email: string | null }
 export type BookingStatus = 'held' | 'booked' | 'arrived' | 'completed' | 'cancelled' | 'no_show';
@@ -55,14 +63,14 @@ export interface AuditEntry {
 export interface Payment {
   /** A refund is money going back to the customer; amount is always positive. */
   tenantId: string; id: string; kind: 'payment' | 'refund'; refundOf: string | null;
-  method: PaymentMethod; amount: Money; status: 'captured';
+  method: PaymentMethod; amount: Money; status: 'captured'; locationId: string;
   bookingId: string | null; saleId: string | null; providerRef: string | null;
   /** Set when a payout/bank deposit has emptied this payment from its holding account. */
   settlementId: string | null; at: number;
 }
 export interface SaleLine { serviceId: string | null; name: string; gross: Money; vatRateBp: number }
 export interface Sale {
-  tenantId: string; id: string; number: number; bookingId: string | null; customerId: string | null;
+  tenantId: string; id: string; number: number; locationId: string; bookingId: string | null; customerId: string | null;
   lines: SaleLine[]; total: Money; appliedPrepayment: Money; change: Money; at: number; actor: string;
   /** A credit note is a negative sale that refers to the original; the original is never changed. */
   kind: 'sale' | 'credit_note'; creditOf: string | null;
@@ -70,12 +78,14 @@ export interface Sale {
   creditsLines: number[];
 }
 export interface Settlement {
-  tenantId: string; id: string; method: PaymentMethod; gross: Money; fee: Money; paymentIds: string[]; at: number;
+  tenantId: string; id: string; locationId: string; method: PaymentMethod; gross: Money; fee: Money; paymentIds: string[]; at: number;
 }
 /** Append-only, balanced (debit = credit), sequential number per tenant. */
 export interface JournalEntry {
   tenantId: string; id: string; number: number; at: number; kind: 'prepayment' | 'sale' | 'credit_note' | 'refund' | 'settlement'; text: string;
   lines: JournalLine[]; source: { type: 'payment' | 'sale' | 'settlement'; id: string }; bookingId: string | null;
+  /** Department dimension in the accounting system (e-conomic "afdeling", Dinero/Billy tag). */
+  locationId: string;
 }
 /** A physical card/NFC terminal at a location (production: registered with the provider). */
 export interface Terminal { tenantId: string; id: string; locationId: string; name: string; provider: 'test' | 'adyen' | 'nexi' }

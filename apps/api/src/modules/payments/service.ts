@@ -28,9 +28,12 @@ const DEMO_FEE_BP: Partial<Record<PaymentMethod, number>> = {
  * Writes a balanced journal entry. In Postgres this is the same transaction as
  * the payment/sale, and a deferred constraint trigger re-checks debit = credit.
  */
-function post(ctx: PayCtx, draft: JournalDraft, source: JournalEntry['source'], bookingId: string | null, at = ctx.now): JournalEntry {
+function post(
+  ctx: PayCtx, draft: JournalDraft, source: JournalEntry['source'], bookingId: string | null, locationId: string, at = ctx.now,
+): JournalEntry {
   const number = ctx.store.journal.filter((e) => e.tenantId === ctx.tenantId).length + 1;
-  const entry: JournalEntry = { tenantId: ctx.tenantId, id: uuidv7(at), number, at, ...draft, source, bookingId };
+  // One number series per company (bookkeeping law); the location is a department dimension on each entry.
+  const entry: JournalEntry = { tenantId: ctx.tenantId, id: uuidv7(at), number, at, ...draft, source, bookingId, locationId };
   ctx.store.journal.push(entry);
   // The accounting worker exports entries (as a daily voucher) to e-conomic/Dinero/Billy – docs/07.
   enqueue(ctx, 'accounting.journal_entry_posted', { entryId: entry.id, number });
@@ -47,11 +50,11 @@ export function recordOnlinePrepayment(ctx: PayCtx, booking: Booking, at = ctx.n
   if (result.status !== 'authorised') return { ok: false, status: 422, error: 'payment_refused' };
   const payment: Payment = {
     tenantId: ctx.tenantId, id: uuidv7(at), kind: 'payment', refundOf: null, method: 'online_card', amount: result.amount, status: 'captured',
-    bookingId: booking.id, saleId: null, providerRef: result.reference, settlementId: null, at,
+    locationId: booking.locationId, bookingId: booking.id, saleId: null, providerRef: result.reference, settlementId: null, at,
   };
   ctx.store.payments.push(payment);
   post(ctx, postPrepayment({ method: 'online_card', amount: payment.amount, text: `Forudbetaling online, booking ${short(booking.id)}` }),
-    { type: 'payment', id: payment.id }, booking.id, at);
+    { type: 'payment', id: payment.id }, booking.id, booking.locationId, at);
   return { ok: true, value: payment };
 }
 
@@ -111,7 +114,7 @@ function commitSale(
 ): Sale {
   const number = ctx.store.sales.filter((s) => s.tenantId === ctx.tenantId).length + 1;
   const sale: Sale = {
-    tenantId: ctx.tenantId, id: uuidv7(at), number, bookingId: booking.id, customerId: booking.customerId,
+    tenantId: ctx.tenantId, id: uuidv7(at), number, locationId: booking.locationId, bookingId: booking.id, customerId: booking.customerId,
     lines: plan.lines, total: plan.total, appliedPrepayment: plan.applied, change: money(plan.change), at, actor: ctx.actor,
     kind: 'sale', creditOf: null, creditsLines: [],
   };
@@ -122,12 +125,12 @@ function commitSale(
   plan.kept.forEach((p, i) => {
     ctx.store.payments.push({
       tenantId: ctx.tenantId, id: uuidv7(at), kind: 'payment', refundOf: null, method: p.method, amount: p.amount, status: 'captured',
-      bookingId: booking.id, saleId: sale.id, providerRef: refs[i] ?? null,
+      locationId: booking.locationId, bookingId: booking.id, saleId: sale.id, providerRef: refs[i] ?? null,
       // Bank transfers land directly in the bank account: nothing to settle.
       settlementId: PAYMENT_METHODS[p.method].account === 'bank' ? 'direct' : null, at,
     });
   });
-  post(ctx, draft, { type: 'sale', id: sale.id }, booking.id, at);
+  post(ctx, draft, { type: 'sale', id: sale.id }, booking.id, booking.locationId, at);
   ctx.store.commitBooking({ ...booking, status: 'completed', version: booking.version + 1 }, ctx.now);
   enqueue(ctx, 'receipts.send', { saleId: sale.id });
   enqueue(ctx, 'payroll.commission_earned', { saleId: sale.id, staffId: booking.staffId });
@@ -152,7 +155,10 @@ export function checkoutBooking(ctx: PayCtx, booking: Booking, input: CheckoutIn
   const pay = integrated[0]!;
   const viaApp = PAYMENT_METHODS[pay.method].channel === 'app';
 
-  const terminal = viaApp ? null : ctx.store.terminals.find((t) => t.tenantId === ctx.tenantId && t.id === input.terminalId);
+  // Only a terminal at the booking's own location can take the payment.
+  const terminal = viaApp ? null : ctx.store.terminals.find(
+    (t) => t.tenantId === ctx.tenantId && t.id === input.terminalId && t.locationId === booking.locationId,
+  );
   if (!viaApp && !terminal) return { ok: false, status: 422, error: 'terminal_required' };
   const phone = viaApp ? normalizeDanishPhone(input.phone ?? '') : null;
   if (viaApp && !phone) return { ok: false, status: 422, error: 'phone_required' };
@@ -213,14 +219,18 @@ export function cancelTerminalAttempt(ctx: PayCtx, attemptId: string): PayResult
 }
 
 /** Live MobilePay requests waiting for the customer to approve in the app. */
-export function liveAppRequests(ctx: PayCtx) {
-  return ctx.store.terminalAttempts.filter((a) => a.tenantId === ctx.tenantId && a.phone && isLive(a)).map((a) => toAttemptDto(ctx, a));
+export function liveAppRequests(ctx: PayCtx, locationId: string | null = null) {
+  return ctx.store.terminalAttempts
+    .filter((a) => a.tenantId === ctx.tenantId && a.phone && isLive(a))
+    .filter((a) => !locationId || ctx.store.booking(ctx.tenantId, a.bookingId)?.locationId === locationId)
+    .map((a) => toAttemptDto(ctx, a));
 }
 
-export function terminalsWithState(ctx: PayCtx) {
-  return ctx.store.terminals.filter((t) => t.tenantId === ctx.tenantId).map((t) => {
+/** Terminals at a location (null = all), each with its live transaction. */
+export function terminalsWithState(ctx: PayCtx, locationId: string | null = null) {
+  return ctx.store.terminals.filter((t) => t.tenantId === ctx.tenantId && (!locationId || t.locationId === locationId)).map((t) => {
     const a = ctx.store.terminalAttempts.find((x) => x.tenantId === ctx.tenantId && x.terminalId === t.id && isLive(x));
-    return { id: t.id, name: t.name, provider: t.provider, current: a ? toAttemptDto(ctx, a) : null };
+    return { id: t.id, locationId: t.locationId, name: t.name, provider: t.provider, current: a ? toAttemptDto(ctx, a) : null };
   });
 }
 
@@ -243,19 +253,20 @@ export function toAttemptDto(ctx: PayCtx, a: TerminalAttempt) {
  * for that method moves from its holding account to Bank, minus the fee.
  * Production: driven by the provider's settlement report (nightly workflow).
  */
-export function settle(ctx: PayCtx, method: PaymentMethod, at = ctx.now): PayResult<Settlement> {
+export function settle(ctx: PayCtx, method: PaymentMethod, locationId: string, at = ctx.now): PayResult<Settlement> {
   if (PAYMENT_METHODS[method].account === 'bank') return { ok: false, status: 422, error: 'nothing_to_settle' };
+  // Per location: each shop has its own till, and providers pay out per store (Adyen store / merchant id).
   const open = ctx.store.payments.filter(
-    (p) => p.tenantId === ctx.tenantId && p.method === method && p.settlementId === null && p.at <= at,
+    (p) => p.tenantId === ctx.tenantId && p.locationId === locationId && p.method === method && p.settlementId === null && p.at <= at,
   );
   const gross = money(open.reduce((a, p) => a + signed(p), 0));
   if (!open.length || gross.amount <= 0) return { ok: false, status: 422, error: 'nothing_to_settle' };
   const fee = money(Math.round((gross.amount * (DEMO_FEE_BP[method] ?? 0)) / 10_000));
-  const s: Settlement = { tenantId: ctx.tenantId, id: uuidv7(at), method, gross, fee, paymentIds: open.map((p) => p.id), at };
+  const s: Settlement = { tenantId: ctx.tenantId, id: uuidv7(at), locationId, method, gross, fee, paymentIds: open.map((p) => p.id), at };
   const text = method === 'cash' ? 'Kontanter indsat i bank' : `Udbetaling fra ${PAYMENT_METHODS[method].name}`;
   ctx.store.settlements.push(s);
   for (const p of open) p.settlementId = s.id;
-  post(ctx, postSettlement({ method, gross, fee, text }), { type: 'settlement', id: s.id }, null, at);
+  post(ctx, postSettlement({ method, gross, fee, text }), { type: 'settlement', id: s.id }, null, locationId, at);
   return { ok: true, value: s };
 }
 
@@ -334,7 +345,7 @@ export function creditSale(
 
   const number = mineOf(ctx, ctx.store.sales).length + 1;
   const credit: Sale = {
-    tenantId: ctx.tenantId, id: uuidv7(at), number, bookingId: sale.bookingId, customerId: sale.customerId,
+    tenantId: ctx.tenantId, id: uuidv7(at), number, locationId: sale.locationId, bookingId: sale.bookingId, customerId: sale.customerId,
     lines, total: money(amount), appliedPrepayment: money(0), change: money(0), at, actor: ctx.actor,
     kind: 'credit_note', creditOf: sale.id, creditsLines: positions,
   };
@@ -344,11 +355,11 @@ export function creditSale(
     const original = mineOf(ctx, ctx.store.payments).find((p) => p.saleId === sale.id && p.method === r.method && p.kind === 'payment');
     ctx.store.payments.push({
       tenantId: ctx.tenantId, id: uuidv7(at), kind: 'refund', refundOf: original?.id ?? null, method: r.method, amount: r.amount,
-      status: 'captured', bookingId: sale.bookingId, saleId: credit.id, providerRef: refs[i] ?? null,
+      status: 'captured', locationId: sale.locationId, bookingId: sale.bookingId, saleId: credit.id, providerRef: refs[i] ?? null,
       settlementId: PAYMENT_METHODS[r.method].account === 'bank' ? 'direct' : null, at,
     });
   });
-  post(ctx, draft, { type: 'sale', id: credit.id }, sale.bookingId, at);
+  post(ctx, draft, { type: 'sale', id: credit.id }, sale.bookingId, sale.locationId, at);
   enqueue(ctx, 'receipts.send', { saleId: credit.id });
   enqueue(ctx, 'payroll.commission_reversed', { saleId: sale.id, creditNoteId: credit.id });
   return { ok: true, value: credit };
@@ -367,14 +378,14 @@ export function markNoShow(ctx: PayCtx, booking: Booking, input: { keepDeposit: 
     const number = mineOf(ctx, ctx.store.sales).length + 1;
     const lines = [{ serviceId: null, name: 'Udeblivelsesgebyr (depositum)', gross: money(deposit), vatRateBp: 2500 }];
     fee = {
-      tenantId: ctx.tenantId, id: uuidv7(at), number, bookingId: booking.id, customerId: booking.customerId,
+      tenantId: ctx.tenantId, id: uuidv7(at), number, locationId: booking.locationId, bookingId: booking.id, customerId: booking.customerId,
       lines, total: money(deposit), appliedPrepayment: money(deposit), change: money(0), at, actor: ctx.actor,
       kind: 'sale', creditOf: null, creditsLines: [],
     };
     ctx.store.sales.push(fee);
     for (const p of deposits) p.saleId = fee.id;
     post(ctx, postSale({ lines, appliedPrepayment: money(deposit), payments: [], text: `Salg nr. ${number}: udeblivelsesgebyr` }),
-      { type: 'sale', id: fee.id }, booking.id, at);
+      { type: 'sale', id: fee.id }, booking.id, booking.locationId, at);
   } else if (deposit > 0) {
     const r = refundDeposits(ctx, booking, at);
     if (!r.ok) return r;
@@ -398,11 +409,11 @@ export function refundDeposits(ctx: PayCtx, booking: Booking, at = ctx.now): Pay
       if (res.status !== 'authorised') return { ok: false, status: 422, error: 'refund_refused', detail: p.method };
       const refund: Payment = {
         tenantId: ctx.tenantId, id: uuidv7(at), kind: 'refund', refundOf: p.id, method: p.method, amount: p.amount, status: 'captured',
-        bookingId: booking.id, saleId: null, providerRef: res.reference, settlementId: null, at,
+        locationId: booking.locationId, bookingId: booking.id, saleId: null, providerRef: res.reference, settlementId: null, at,
       };
       ctx.store.payments.push(refund);
       post(ctx, postPrepaymentRefund({ method: p.method, amount: p.amount, text: `Depositum refunderet, booking ${short(booking.id)}` }),
-        { type: 'payment', id: refund.id }, booking.id, at);
+        { type: 'payment', id: refund.id }, booking.id, booking.locationId, at);
       total += p.amount.amount;
     }
   }
@@ -410,8 +421,9 @@ export function refundDeposits(ctx: PayCtx, booking: Booking, at = ctx.now): Pay
 }
 
 /** Everything the "Kasse og bogføring" page shows for one day. */
-export function dayReport(ctx: PayCtx, from: number, to: number) {
-  const mine = <T extends { tenantId: string; at: number }>(xs: T[]) => xs.filter((x) => x.tenantId === ctx.tenantId);
+export function dayReport(ctx: PayCtx, from: number, to: number, locationId: string | null = null) {
+  const mine = <T extends { tenantId: string; at: number; locationId: string }>(xs: T[]) =>
+    xs.filter((x) => x.tenantId === ctx.tenantId && (!locationId || x.locationId === locationId));
   const inDay = <T extends { at: number }>(x: T) => x.at >= from && x.at < to;
   const entries = mine(ctx.store.journal);
   const payments = mine(ctx.store.payments);
@@ -429,6 +441,7 @@ export function dayReport(ctx: PayCtx, from: number, to: number) {
   const sales = mine(ctx.store.sales).filter(inDay);
   const bal = balances(entries.filter((e) => e.at < to));
   return {
+    locationId,
     sales: sales.map((x) => toSaleDto(ctx, x)),
     totals: {
       sales: money(sales.reduce((a, s) => a + (s.kind === 'credit_note' ? -s.total.amount : s.total.amount), 0)),
@@ -449,7 +462,7 @@ export function dayReport(ctx: PayCtx, from: number, to: number) {
 
 export function toSaleDto(ctx: PayCtx, s: Sale) {
   return {
-    id: s.id, number: s.number, at: new Date(s.at).toISOString(), bookingId: s.bookingId, kind: s.kind,
+    id: s.id, number: s.number, at: new Date(s.at).toISOString(), locationId: s.locationId, bookingId: s.bookingId, kind: s.kind,
     creditOfNumber: s.creditOf ? ctx.store.sales.find((x) => x.id === s.creditOf)?.number ?? null : null,
     creditedLines: s.kind === 'sale' ? creditedLines(ctx, s) : [],
     customer: s.customerId ? ctx.store.customer(ctx.tenantId, s.customerId)?.name ?? null : null,
@@ -478,6 +491,7 @@ function invoiceRow(ctx: PayCtx, s: Sale) {
   const methods = [...new Set(mineOf(ctx, ctx.store.payments).filter((p) => p.saleId === s.id).map((p) => p.method))];
   return {
     id: s.id, number: s.number, kind: s.kind, at: new Date(s.at).toISOString(),
+    locationId: s.locationId, location: ctx.store.location(ctx.tenantId, s.locationId)?.shortName ?? '',
     customer: s.customerId ? ctx.store.customer(ctx.tenantId, s.customerId)?.name ?? null : null,
     staff, total: s.total, vat: money(vatOf(s.lines).reduce((a, r) => a + r.vat.amount, 0)), methods,
     status: s.kind === 'credit_note' ? 'credit_note' as const
@@ -486,9 +500,12 @@ function invoiceRow(ctx: PayCtx, s: Sale) {
   };
 }
 
-export function listInvoices(ctx: PayCtx, q: { from: number; to: number; text?: string | undefined; kind: 'all' | 'sale' | 'credit_note' }) {
+export function listInvoices(
+  ctx: PayCtx, q: { from: number; to: number; text?: string | undefined; kind: 'all' | 'sale' | 'credit_note'; locationId?: string | undefined },
+) {
   const needle = q.text?.trim().toLowerCase();
   return mineOf(ctx, ctx.store.sales)
+    .filter((s) => !q.locationId || s.locationId === q.locationId)
     .filter((s) => s.at >= q.from && s.at < q.to && (q.kind === 'all' || s.kind === q.kind))
     .map((s) => invoiceRow(ctx, s))
     .filter((r) => !needle || String(r.number) === needle.replace('#', '') || (r.customer ?? '').toLowerCase().includes(needle))
@@ -499,12 +516,13 @@ export function invoice(ctx: PayCtx, id: string) {
   const s = mineOf(ctx, ctx.store.sales).find((x) => x.id === id);
   if (!s) return null;
   const tenant = ctx.store.tenant(ctx.tenantId)!;
-  const location = ctx.store.locationsOf(ctx.tenantId)[0];
+  // The invoice shows the address of the location where the sale happened.
+  const location = ctx.store.location(ctx.tenantId, s.locationId);
   const credited = s.kind === 'sale' ? creditedLines(ctx, s) : [];
   const customer = s.customerId ? ctx.store.customer(ctx.tenantId, s.customerId) : null;
   return {
     ...invoiceRow(ctx, s),
-    seller: { name: tenant.name, address: location?.address ?? '', cvr: tenant.cvr, email: tenant.email },
+    seller: { name: location && location.name !== tenant.name ? `${tenant.name} · ${location.shortName}` : tenant.name, address: location?.address ?? '', cvr: tenant.cvr, email: tenant.email },
     customerPhone: customer?.phone ?? null,
     bookingId: s.bookingId,
     lines: s.lines.map((l, i) => {

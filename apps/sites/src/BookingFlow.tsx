@@ -4,8 +4,8 @@ import { t } from '@lightbook/i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { PublicApiError, publicApi } from './api';
 
-type Step = 'service' | 'addons' | 'staff' | 'time' | 'details' | 'done';
-const STEP_NO: Record<Step, number> = { service: 1, addons: 1, staff: 2, time: 3, details: 4, done: 4 };
+type Step = 'location' | 'service' | 'addons' | 'staff' | 'time' | 'details' | 'done';
+const STEP_NO: Record<Step, number> = { location: 1, service: 1, addons: 1, staff: 2, time: 3, details: 4, done: 4 };
 
 const fmtTime = (iso: string, tz: string) =>
   new Intl.DateTimeFormat('da-DK', { timeZone: tz, hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
@@ -31,19 +31,40 @@ const localDate = (tz: string, offsetDays = 0) => {
 
 export function BookingFlow({ slug }: { slug: string }) {
   const api = useMemo(() => publicApi(slug), [slug]);
-  const [salon, setSalon] = useState<PublicSalonDto | null>(null);
+  const [all, setAll] = useState<PublicSalonDto | null>(null);
   const [step, setStep] = useState<Step>('service');
+  const [locationId, setLocationId] = useState<string | null>(null);
   const [mainId, setMainId] = useState<string | null>(null);
   const [addOnIds, setAddOnIds] = useState<string[]>([]);
   const [staffId, setStaffId] = useState<string | null>(null); // null = first available
   const [hold, setHold] = useState<PublicHoldDto | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  useEffect(() => { void api.salon().then(setSalon); }, [api]);
+  useEffect(() => {
+    void api.salon().then((s) => {
+      setAll(s);
+      // A salon with several locations (afdelinger) asks where first; with one, that step is skipped.
+      if (s.locations.length === 1) setLocationId(s.locations[0]!.id);
+      else setStep('location');
+    });
+  }, [api]);
   useEffect(() => { window.scrollTo({ top: 0 }); }, [step]);
+  // Only what the chosen location offers: its services and the staff who work there.
+  const salon = useMemo(() => all && {
+    ...all,
+    services: all.services.filter((s) => !locationId || s.locationIds.includes(locationId)),
+    staff: all.staff.filter((s) => !locationId || s.locationIds.includes(locationId)),
+  }, [all, locationId]);
 
-  if (!salon) return <div className="page"><div className="loading" /></div>;
-  const tz = salon.location.timeZone;
+  if (!salon || !all) return <div className="page"><div className="loading" /></div>;
+  const multi = all.locations.length > 1;
+  const location = all.locations.find((l) => l.id === locationId) ?? null;
+  const tz = (location ?? all.locations[0]!).timeZone;
+  const chooseLocation = (id: string) => {
+    if (id !== locationId) { setMainId(null); setAddOnIds([]); setStaffId(null); }
+    setLocationId(id);
+    setStep('service');
+  };
   const main = salon.services.find((s) => s.id === mainId) ?? null;
   const chosen = inComboOrder(salon.services, main ? [main.id, ...addOnIds] : []);
   // Add-ons the salon offers for the main service that at least one staff member can do together with it.
@@ -67,7 +88,8 @@ export function BookingFlow({ slug }: { slug: string }) {
 
   const back = () => {
     setNotice(null);
-    setStep(step === 'details' ? 'time' : step === 'time' ? 'staff' : step === 'staff' && offeredAddOns.length ? 'addons' : 'service');
+    setStep(step === 'details' ? 'time' : step === 'time' ? 'staff' : step === 'staff' && offeredAddOns.length ? 'addons'
+      : step === 'service' ? 'location' : 'service');
   };
 
   return (
@@ -77,7 +99,7 @@ export function BookingFlow({ slug }: { slug: string }) {
         <div>
           <h1 className={`hero__name${salon.logoUrl ? ' visually-hidden' : ''}`}>{salon.name}</h1>
           <p className="hero__tagline">{salon.tagline}</p>
-          {salon.location.address && <p className="hero__address">{salon.location.address}</p>}
+          {location?.address && <p className="hero__address">{multi ? `${location.shortName} · ` : ''}{location.address}</p>}
         </div>
       </header>
 
@@ -89,8 +111,42 @@ export function BookingFlow({ slug }: { slug: string }) {
 
       {notice && <div className="notice">{notice}</div>}
 
+      {step === 'location' && (
+        <section>
+          <h2 className="h2">{t('online.chooseLocation')}</h2>
+          <p className="muted lead">{t('online.locationHint')}</p>
+          <ul className="list">
+            {all.locations.map((l) => (
+              <li key={l.id}>
+                <button className="row row--select" onClick={() => chooseLocation(l.id)}>
+                  <span className="loc-pin" aria-hidden>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21ZM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z" />
+                    </svg>
+                  </span>
+                  <span className="row__main">
+                    <span className="row__title">{l.shortName}</span>
+                    <span className="row__desc">{l.address || l.name}</span>
+                  </span>
+                  <span className="row__chevron" aria-hidden>›</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {step === 'service' && (
         <section>
+          {multi && location && (
+            <div className="chosen chosen--location">
+              <span className="row__main">
+                <span className="chosen__label">{t('location.label')}</span>
+                <span className="row__title">{location.shortName}</span>
+              </span>
+              <button className="link" onClick={() => setStep('location')}>{t('online.change')}</button>
+            </div>
+          )}
           <h2 className="h2">{t('online.chooseService')}</h2>
           {salon.categories.map((cat) => {
             const services = salon.services.filter((s) => s.categoryId === cat.id && !s.addOnOnly);
@@ -196,6 +252,7 @@ export function BookingFlow({ slug }: { slug: string }) {
         <TimeStep
           api={api}
           tz={tz}
+          locationId={locationId!}
           services={chosen}
           totalMinutes={totalMinutes}
           staffId={staffId}
@@ -225,7 +282,8 @@ export function BookingFlow({ slug }: { slug: string }) {
           <div className="summary">
             <div className="summary__title">{chosen.map((s) => s.name).join(' + ')}</div>
             <div>{fmtDay(dateOf(hold.start, tz), { weekday: 'long', day: 'numeric', month: 'long' })}, {fmtTime(hold.start, tz)}</div>
-            <div className="muted">{t('online.with', { name: staffName(hold.staffId) })}</div>
+            <div className="muted">{t('online.with', { name: staffName(hold.staffId) })}{multi && location ? ` · ${location.name}` : ''}</div>
+            {location?.address && multi && <div className="muted">{location.address}</div>}
             {hold.prepayment.amount > 0 && (
               <div className="summary__price">
                 {t('online.paidNow', { amount: formatMoney(hold.prepayment as Money) })}
@@ -252,6 +310,7 @@ function BackLink({ onClick }: { onClick: () => void }) {
 interface TimeStepProps {
   api: ReturnType<typeof publicApi>;
   tz: string;
+  locationId: string;
   services: ServiceDto[];
   totalMinutes: number;
   staffId: string | null;
@@ -260,7 +319,7 @@ interface TimeStepProps {
   onTaken: () => void;
 }
 
-function TimeStep({ api, tz, services, totalMinutes, staffId, onBack, onHeld, onTaken }: TimeStepProps) {
+function TimeStep({ api, tz, locationId, services, totalMinutes, staffId, onBack, onHeld, onTaken }: TimeStepProps) {
   const ids = services.map((s) => s.id);
   const idsKey = ids.join(',');
   const days = useMemo(() => Array.from({ length: 21 }, (_, i) => localDate(tz, i)), [tz]);
@@ -270,8 +329,8 @@ function TimeStep({ api, tz, services, totalMinutes, staffId, onBack, onHeld, on
 
   useEffect(() => {
     setSlots(null);
-    api.availability(ids, date, staffId ?? undefined).then((r) => setSlots(r.slots)).catch(() => setSlots([]));
-  }, [api, idsKey, date, staffId]); // eslint-disable-line react-hooks/exhaustive-deps
+    api.availability(locationId, ids, date, staffId ?? undefined).then((r) => setSlots(r.slots)).catch(() => setSlots([]));
+  }, [api, locationId, idsKey, date, staffId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Skip forward to the first day with free times on first load.
   const [autoAdvanced, setAutoAdvanced] = useState(false);
@@ -288,12 +347,12 @@ function TimeStep({ api, tz, services, totalMinutes, staffId, onBack, onHeld, on
   async function pick(slot: SlotDto) {
     setBusy(slot.start);
     try {
-      const hold = await api.hold({ serviceIds: ids, start: slot.start, ...(staffId ? { staffId } : {}) }, crypto.randomUUID());
+      const hold = await api.hold({ locationId, serviceIds: ids, start: slot.start, ...(staffId ? { staffId } : {}) }, crypto.randomUUID());
       onHeld(hold);
     } catch (err) {
       if (err instanceof PublicApiError && err.status === 409) {
         onTaken();
-        const r = await api.availability(ids, date, staffId ?? undefined);
+        const r = await api.availability(locationId, ids, date, staffId ?? undefined);
         setSlots(r.slots);
       }
     } finally {

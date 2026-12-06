@@ -199,7 +199,8 @@ async function dayReport() {
 describe('kasse and bookkeeping', () => {
   it('pushes the rest to the terminal and only books the sale when the customer has paid', async () => {
     const { bookingId, price } = await bookOnlineWithDeposit();
-    const terminals = ((await (await app.request('/api/v1/terminals')).json()) as any).terminals;
+    const loc = (await calendar()).location.id;
+    const terminals = ((await (await app.request(`/api/v1/terminals?locationId=${loc}`)).json()) as any).terminals;
     const terminalId = terminals[0].id;
     const rest = price - 30_000; // 1.295 kr − 300 kr deposit
 
@@ -294,7 +295,8 @@ describe('kasse and bookkeeping', () => {
 
   it('starts exactly one terminal payment when two checkouts race for the same booking', async () => {
     const { bookingId, price } = await bookOnlineWithDeposit();
-    const terminals = ((await (await app.request('/api/v1/terminals')).json()) as any).terminals;
+    const loc = (await calendar()).location.id;
+    const terminals = ((await (await app.request(`/api/v1/terminals?locationId=${loc}`)).json()) as any).terminals;
     const results = await Promise.all(terminals.map((x: any) => app.request(`/api/v1/bookings/${bookingId}/checkout`,
       json({ payments: [{ method: 'terminal_card', amount: price - 30_000 }], terminalId: x.id }))));
     expect(results.map((r: Response) => r.status).sort()).toEqual([202, 409]);
@@ -390,5 +392,103 @@ describe('kasse and bookkeeping', () => {
     expect(report.journal.some((e: any) => e.kind === 'refund' && e.bookingId === second.bookingId)).toBe(true);
     // The second deposit came in and went out again: the liability is where it was.
     expect(report.accounts.find((a: any) => a.code === 'customer_prepayments').balance.amount).toBe(prepay);
+  });
+});
+
+describe('several locations', () => {
+  const locations = async () => ((await (await app.request('/api/v1/locations')).json()) as any).locations;
+  const calendarAt = async (locationId: string, day = date) =>
+    (await (await app.request(`/api/v1/calendar?date=${day}&locationId=${locationId}`)).json()) as any;
+  // A Thursday: Mikkel works at Havnen that day.
+  const thursday = addDays(date, 1);
+
+  it('lists the locations and shows each its own staff, services and resources', async () => {
+    const [main, harbour] = await locations();
+    expect([main.shortName, harbour.shortName]).toEqual(['Hovedsalonen', 'Havnen']);
+    const a = await calendarAt(main.id);
+    const b = await calendarAt(harbour.id);
+    expect(a.location.id).toBe(main.id);
+    expect(b.staff.map((s: any) => s.displayName)).toEqual(['Mikkel Dahl', 'Laura Friis', 'Kristoffer Møller']);
+    expect(b.services.some((s: any) => s.name === 'Striber i folie')).toBe(false);
+    expect(a.services.some((s: any) => s.name === 'Striber i folie')).toBe(true);
+    expect(new Set(b.resources.map((r: any) => r.id)).size).toBe(4);
+    expect(b.resources.some((r: any) => a.resources.some((x: any) => x.id === r.id))).toBe(false);
+    expect(b.bookings.every((x: any) => x.locationId === harbour.id)).toBe(true);
+  });
+
+  it('rejects an unknown location and a service the location does not offer', async () => {
+    expect((await app.request(`/api/v1/calendar?date=${date}&locationId=nope`)).status).toBe(404);
+    const [main, harbour] = await locations();
+    const foils = (await calendarAt(main.id)).services.find((s: any) => s.name === 'Striber i folie');
+    const res = await app.request(`/api/v1/availability?serviceIds=${foils.id}&date=${date}&locationId=${harbour.id}`);
+    expect(res.status).toBe(404);
+  });
+
+  it('never books one staff member at two locations at the same time', async () => {
+    const [main, harbour] = await locations();
+    const cal = await calendarAt(harbour.id, thursday);
+    const mikkel = cal.staff.find((s: any) => s.displayName === 'Mikkel Dahl');
+    const svc = cal.services.find((s: any) => s.name === 'Herreklip');
+    const slot = ((await (await app.request(
+      `/api/v1/availability?serviceIds=${svc.id}&date=${thursday}&staffId=${mikkel.id}&locationId=${harbour.id}`)).json()) as any).slots[0];
+    const ok = await app.request('/api/v1/bookings', json({
+      locationId: harbour.id, serviceIds: [svc.id], staffId: mikkel.id, start: slot.start, customer: { name: 'Havn Kunde' },
+    }));
+    expect(ok.status).toBe(201);
+    // He has no hours in the main salon on Thursdays …
+    const there = await app.request('/api/v1/bookings', json({
+      locationId: main.id, serviceIds: [svc.id], staffId: mikkel.id, start: slot.start, customer: { name: 'Anden Kunde' },
+    }));
+    expect(there.status).toBe(409);
+    // … and a staff member who does not work at Havnen cannot be booked there.
+    const anna = (await calendarAt(main.id)).staff.find((s: any) => s.displayName === 'Anna Holm');
+    const wrong = await app.request('/api/v1/bookings', json({
+      locationId: harbour.id, serviceIds: [svc.id], staffId: anna.id, start: slot.start, customer: { name: 'Tredje Kunde' },
+    }));
+    expect(wrong.status).toBe(409);
+    expect(((await wrong.json()) as any).reason).toBe('not_at_location');
+  });
+
+  it('online: each location has its own times, and the booking lands in that calendar', async () => {
+    const salon = (await (await app.request('/public/v1/salons/frisor-linding')).json()) as any;
+    expect(salon.locations.length).toBe(2);
+    const harbour = salon.locations[1];
+    const svc = salon.services.find((s: any) => s.name === 'Herreklip');
+    const slots = ((await (await app.request(
+      `/public/v1/salons/frisor-linding/availability?serviceIds=${svc.id}&date=${thursday}&locationId=${harbour.id}`)).json()) as any).slots;
+    const harbourStaff = salon.staff.filter((s: any) => s.locationIds.includes(harbour.id)).map((s: any) => s.id);
+    expect(slots.length).toBeGreaterThan(0);
+    expect(slots.every((x: any) => harbourStaff.includes(x.staffId))).toBe(true);
+    const hold = await app.request('/public/v1/salons/frisor-linding/holds', json({ locationId: harbour.id, serviceIds: [svc.id], start: slots[0].start }));
+    expect(hold.status).toBe(201);
+    const { holdId } = (await hold.json()) as any;
+    const done = await app.request('/public/v1/salons/frisor-linding/bookings', json({
+      holdId, acceptedTerms: true, customer: { name: 'Online Havn', phone: '+4522334455' },
+    }));
+    expect(((await done.json()) as any).locationId).toBe(harbour.id);
+    const cal = await calendarAt(harbour.id, thursday);
+    expect(cal.bookings.some((b: any) => b.customer.name === 'Online Havn')).toBe(true);
+  });
+
+  it('keeps terminals, the till and the bookkeeping per location', async () => {
+    const [main, harbour] = await locations();
+    const t = async (loc: string) => ((await (await app.request(`/api/v1/terminals?locationId=${loc}`)).json()) as any).terminals;
+    const harbourTerminals = await t(harbour.id);
+    expect(harbourTerminals.map((x: any) => x.name)).toEqual(['Terminal Havnen']);
+    // A booking in the main salon cannot be paid on the Havnen terminal.
+    const booking = (await calendarAt(main.id)).bookings.find((b: any) => b.status === 'booked' && b.payment.paid.amount === 0);
+    const res = await app.request(`/api/v1/bookings/${booking.id}/checkout`,
+      json({ payments: [{ method: 'terminal_card', amount: booking.price.amount }], terminalId: harbourTerminals[0].id }));
+    expect(res.status).toBe(422);
+
+    const today = todayIn(TZ);
+    const report = async (loc?: string) =>
+      (await (await app.request(`/api/v1/accounting/day?date=${addDays(today, -1)}${loc ? `&locationId=${loc}` : ''}`)).json()) as any;
+    const all = await report();
+    const a = await report(main.id);
+    const b = await report(harbour.id);
+    expect(a.sales.length + b.sales.length).toBe(all.sales.length);
+    expect(a.journal.length + b.journal.length).toBe(all.journal.length);
+    expect(a.totals.sales.amount + b.totals.sales.amount).toBe(all.totals.sales.amount);
   });
 });

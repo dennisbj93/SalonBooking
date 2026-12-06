@@ -38,6 +38,8 @@ export const ServiceDto = z.object({
   addOnIds: z.array(uuid),
   /** Online booking: only offered as an add-on, not as the first choice. */
   addOnOnly: z.boolean(),
+  /** Locations that offer the service. */
+  locationIds: z.array(uuid),
 });
 export type ServiceDto = z.infer<typeof ServiceDto>;
 
@@ -51,6 +53,8 @@ export const StaffDto = z.object({
   initials: z.string(),
   color: z.string(),
   serviceIds: z.array(uuid),
+  /** Locations the staff member works at (may be several). */
+  locationIds: z.array(uuid),
 });
 export type StaffDto = z.infer<typeof StaffDto>;
 
@@ -60,7 +64,10 @@ export type ResourceDto = z.infer<typeof ResourceDto>;
 export const LocationDto = z.object({
   id: uuid,
   name: z.string(),
+  /** Short name for switchers and lists, e.g. "Havnen". */
+  shortName: z.string(),
   address: z.string(),
+  phone: z.string().nullable(),
   timeZone: z.string(),
   slotStepMinutes: z.number().int(),
 });
@@ -83,6 +90,7 @@ export type BookingStatus = z.infer<typeof BookingStatus>;
 
 export const BookingDto = z.object({
   id: uuid,
+  locationId: uuid,
   status: BookingStatus,
   channel: z.enum(['internal', 'online']),
   /** Services in the order they are performed. */
@@ -124,6 +132,7 @@ export const ConflictReason = z.enum([
   'in_past',
   'outside_opening_hours',
   'not_qualified',
+  'not_at_location',
 ]);
 export type ConflictReason = z.infer<typeof ConflictReason>;
 
@@ -139,12 +148,15 @@ const serviceIdsParam = z
   .pipe(ServiceIdList);
 
 export const AvailabilityQuery = z.object({
+  /** Omitted = the salon's first location. */
+  locationId: uuid.optional(),
   serviceIds: serviceIdsParam,
   date: isoDate,
   staffId: uuid.optional(),
 });
 
 export const CreateBookingRequest = z.object({
+  locationId: uuid.optional(),
   serviceIds: ServiceIdList,
   staffId: uuid,
   start: isoInstant,
@@ -165,6 +177,7 @@ export const MoveBookingRequest = z.object({
 export type MoveBookingRequest = z.infer<typeof MoveBookingRequest>;
 
 export const PublicHoldRequest = z.object({
+  locationId: uuid.optional(),
   serviceIds: ServiceIdList,
   staffId: uuid.optional(),
   start: isoInstant,
@@ -205,10 +218,11 @@ export const PublicSalonDto = z.object({
   name: z.string(),
   tagline: z.string(),
   logoUrl: z.string().nullable(),
-  location: LocationDto,
+  /** Every location (afdeling) that takes online bookings, in display order. */
+  locations: z.array(LocationDto),
   categories: z.array(ServiceCategoryDto),
   services: z.array(ServiceDto),
-  staff: z.array(StaffDto.pick({ id: true, displayName: true, title: true, initials: true, color: true, serviceIds: true })),
+  staff: z.array(StaffDto.pick({ id: true, displayName: true, title: true, initials: true, color: true, serviceIds: true, locationIds: true })),
 });
 export type PublicSalonDto = z.infer<typeof PublicSalonDto>;
 
@@ -236,18 +250,20 @@ export const CheckoutRequest = z.object({
 export type CheckoutRequest = z.input<typeof CheckoutRequest>;
 
 export const TerminalEventRequest = z.object({ outcome: z.enum(['authorised', 'declined']) });
-export const SettleRequest = z.object({ method: PaymentMethodId });
+export const SettleRequest = z.object({ method: PaymentMethodId, locationId: uuid.optional() });
+/** Kasse/bogføring and invoices: one location, or all when omitted. */
+export const LocationFilter = z.object({ locationId: uuid.optional() });
 
 export type TerminalAttemptStatus = 'sent_to_terminal' | 'authorised' | 'declined' | 'cancelled' | 'unknown';
 export interface TerminalAttemptDto {
   id: string; terminalId: string | null; phone: string | null; bookingId: string; method: PaymentMethodId; methodName: string; amount: MoneyDto;
   status: TerminalAttemptStatus; reference: string | null; saleId: string | null; customer: string | null; createdAt: string;
 }
-export interface TerminalDto { id: string; name: string; provider: string; current: TerminalAttemptDto | null }
+export interface TerminalDto { id: string; locationId: string; name: string; provider: string; current: TerminalAttemptDto | null }
 export interface TerminalsResponse { terminals: TerminalDto[]; appRequests: TerminalAttemptDto[] }
 
 export interface SaleDto {
-  id: string; number: number; at: string; bookingId: string | null; customer: string | null;
+  id: string; number: number; at: string; locationId: string; bookingId: string | null; customer: string | null;
   kind: 'sale' | 'credit_note'; creditOfNumber: number | null; creditedLines: number[];
   total: MoneyDto; appliedPrepayment: MoneyDto; change: MoneyDto;
   lines: Array<{ name: string; gross: MoneyDto }>;
@@ -260,6 +276,8 @@ export type CheckoutResponse =
 
 export interface DayReportDto {
   date: string;
+  /** null = all locations together. */
+  locationId: string | null;
   sales: SaleDto[];
   totals: { sales: MoneyDto; vat: MoneyDto };
   byMethod: Array<{
@@ -285,10 +303,11 @@ export const InvoiceQuery = z.object({
   from: isoDate, to: isoDate,
   q: z.string().max(100).optional(),
   kind: z.enum(['all', 'sale', 'credit_note']).default('all'),
+  locationId: uuid.optional(),
 });
 
 export interface InvoiceRowDto {
-  id: string; number: number; kind: 'sale' | 'credit_note'; at: string; customer: string | null; staff: string | null;
+  id: string; number: number; kind: 'sale' | 'credit_note'; at: string; locationId: string; location: string; customer: string | null; staff: string | null;
   total: MoneyDto; vat: MoneyDto; methods: PaymentMethodId[];
   status: 'paid' | 'credited' | 'partly_credited' | 'credit_note';
   creditOfNumber: number | null;

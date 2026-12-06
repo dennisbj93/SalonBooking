@@ -6,6 +6,7 @@ import { Icon } from '../Icon';
 import { api, ApiRequestError } from '../lib/api';
 import { fmtLongDate, fmtShortDate, fmtTime, shiftDate, todayInZone } from '../lib/time';
 import { PHONE_QUERY, useMedia } from '../lib/useMedia';
+import { currentLocationId, setCurrentLocation, useLocations } from '../lib/location';
 import { BookingPanel } from './BookingPanel';
 import { CalendarGrid, type MoveIntent } from './CalendarGrid';
 import { NewBookingPanel, type NewBookingDraft } from './NewBookingPanel';
@@ -21,10 +22,15 @@ export function reasonText(err: unknown): string {
   return t('reason.unknown');
 }
 
+/** A jump to a booking at another location survives the page reloading for that location. */
+let pendingGoto: { date: string; bookingId?: string } | null = null;
+
 export function CalendarPage() {
-  const [date, setDate] = useState(() => new URLSearchParams(location.search).get('date') ?? todayInZone(TZ));
+  const [date, setDate] = useState(() => pendingGoto?.date ?? new URLSearchParams(location.search).get('date') ?? todayInZone(TZ));
   const [data, setData] = useState<CalendarDayDto | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(() => pendingGoto?.bookingId ?? null);
+  const { locations } = useLocations();
+  useEffect(() => { pendingGoto = null; }, []);
   const [draft, setDraft] = useState<NewBookingDraft | null>(null);
   const [toast, setToast] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
   const phone = useMedia(PHONE_QUERY);
@@ -46,8 +52,13 @@ export function CalendarPage() {
   // Lets an embedding page (the static demo) jump to a booking: lightbook:goto { date, bookingId }.
   useEffect(() => {
     const go = (e: Event) => {
-      const d = (e as CustomEvent<{ date: string; bookingId?: string }>).detail;
+      const d = (e as CustomEvent<{ date: string; bookingId?: string; locationId?: string }>).detail;
       if (!d?.date) return;
+      if (d.locationId && d.locationId !== currentLocationId()) {
+        pendingGoto = d;
+        setCurrentLocation(d.locationId);
+        return;
+      }
       setDate(d.date);
       if (d.bookingId) setSelectedId(d.bookingId);
     };
@@ -129,6 +140,12 @@ export function CalendarPage() {
             <Icon name="chevronRight" />
           </button>
           <h1 className="toolbar__title">{phone ? fmtShortDate(date) : fmtLongDate(date)}</h1>
+          {locations.length > 1 && data && (
+            <button type="button" className="toolbar__loc" aria-label={t('location.switch')}
+              onClick={() => window.dispatchEvent(new Event('lightbook:open-menu'))}>
+              <Icon name="pin" size={12} />{data.location.shortName}
+            </button>
+          )}
           {date !== todayInZone(TZ) && (
             <button className="btn" onClick={() => setDate(todayInZone(TZ))}>{t('calendar.today')}</button>
           )}
