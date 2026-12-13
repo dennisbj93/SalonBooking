@@ -1,6 +1,31 @@
 {
-  // Admin SPA served as static assets from Workers (docs/05). API lives on api.<platform>.dk.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Admin (kalender, kasse, fakturaer) for salonens personale. Deploy guide: docs/15-deploy.md.
+  // Static SPA (Workers static assets) + worker.ts, which forwards /api, /public and /health
+  // to the api Worker through the service binding API. Top level = local development.
   "name": "lightbook-admin",
+  "main": "worker.ts",
   "compatibility_date": "2026-11-01",
-  "assets": { "directory": "./dist", "not_found_handling": "single-page-application" }
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // Worker first, so the optional DEMO_PASSWORD covers every file and API paths are never served as index.html.
+    "run_worker_first": true
+  },
+  "services": [{ "binding": "API", "service": "lightbook-api" }],
+
+  "env": {
+    "staging": {
+      // Deployed as "lightbook-admin-staging" on https://lightbook-admin-staging.<konto>.workers.dev
+      "services": [{ "binding": "API", "service": "lightbook-api-staging" }]
+      // When the domain is chosen (docs/05 Domæner):
+      // "routes": [{ "pattern": "app.staging.<domæne>", "custom_domain": true }]
+    },
+    "production": {
+      "services": [{ "binding": "API", "service": "lightbook-api-production" }]
+      // "routes": [{ "pattern": "app.<domæne>", "custom_domain": true }]
+    }
+  }
 }

@@ -9,7 +9,9 @@ import { publicRoutes } from './modules/public/routes';
 const app = new Hono<AppEnv>();
 
 app.use('*', requestContext);
-app.get('/health', (c) => c.json({ ok: true, backend: c.env?.DATA_BACKEND ?? 'memory' }));
+app.get('/health', (c) =>
+  c.json({ ok: true, backend: c.env?.DATA_BACKEND ?? 'memory', environment: c.env?.ENVIRONMENT ?? 'development' }),
+);
 
 app.use('/api/*', demoSession);
 app.route('/api/v1', bookingRoutes);

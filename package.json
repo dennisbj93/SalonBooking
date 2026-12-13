@@ -2,13 +2,17 @@
   "name": "lightbook",
   "private": true,
   "packageManager": "pnpm@10.28.0",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "turbo run dev --parallel",
     "build": "turbo run build",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck",
-    "db:test": "bash tools/test-db.sh"
+    "db:test": "bash tools/test-db.sh",
+    "deploy:staging": "bash tools/deploy.sh staging",
+    "deploy:production": "bash tools/deploy.sh production"
   },
   "devDependencies": {
     "turbo": "^2.6.0",

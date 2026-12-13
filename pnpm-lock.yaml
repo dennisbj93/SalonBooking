@@ -23,6 +23,9 @@ importers:
       '@lightbook/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@lightbook/edge':
+        specifier: workspace:*
+        version: link:../../packages/edge
       '@lightbook/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
@@ -36,6 +39,9 @@ importers:
         specifier: ^19.2.0
         version: 19.3.1(react@19.3.1)
     devDependencies:
+      '@cloudflare/workers-types':
+        specifier: ^5.20261201.1
+        version: 5.20261203.1
       '@lightbook/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -51,6 +57,9 @@ importers:
       vite:
         specifier: ^7.2.0
         version: 7.3.8
+      wrangler:
+        specifier: ^4.50.0
+        version: 4.171.0(@cloudflare/workers-types@5.20261203.1)(vitest@4.1.12(vite@7.3.8))
 
   apps/api:
     dependencies:
@@ -94,6 +103,9 @@ importers:
       '@lightbook/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@lightbook/edge':
+        specifier: workspace:*
+        version: link:../../packages/edge
       '@lightbook/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
@@ -107,6 +119,9 @@ importers:
         specifier: ^19.2.0
         version: 19.3.1(react@19.3.1)
     devDependencies:
+      '@cloudflare/workers-types':
+        specifier: ^5.20261201.1
+        version: 5.20261203.1
       '@lightbook/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -122,6 +137,9 @@ importers:
       vite:
         specifier: ^7.2.0
         version: 7.3.8
+      wrangler:
+        specifier: ^4.50.0
+        version: 4.171.0(@cloudflare/workers-types@5.20261203.1)(vitest@4.1.12(vite@7.3.8))
 
   packages/config: {}
 
@@ -154,6 +172,18 @@ importers:
         specifier: ^0.3.0
         version: 0.3.2
     devDependencies:
+      '@lightbook/config':
+        specifier: workspace:*
+        version: link:../config
+      vitest:
+        specifier: ^4.0.0
+        version: 4.1.12(vite@7.3.8)
+
+  packages/edge:
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: ^5.20261201.1
+        version: 5.20261203.1
       '@lightbook/config':
         specifier: workspace:*
         version: link:../config

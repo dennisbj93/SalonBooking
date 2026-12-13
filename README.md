@@ -53,6 +53,7 @@ Et klikbart udkast af salon-kernen ovenpå arkitekturplanen:
 ```bash
 pnpm install
 pnpm dev          # API på :8787, admin på :5173, onlinebooking på :5174/frisor-linding
+pnpm deploy:staging  # til Cloudflare, se docs/15-deploy.md
 pnpm test         # bookingmotor + API (vitest)
 pnpm db:test      # migrationer + RLS- og dobbeltbookingtests mod en midlertidig Postgres
 pnpm typecheck

@@ -32,6 +32,8 @@ Princip: brug Cloudflare-produktet, når det er det rigtige værktøj – ikke f
 
 ## Miljøer
 
+Den praktiske opsætning (wrangler-konfigurationer, secrets, GitHub Actions) står i [15 – Deploy](15-deploy.md).
+
 - Tre Cloudflare-miljøer (`development`, `staging`, `production`) i wrangler-konfigurationen. Production ligger på en separat Cloudflare-konto (eller som minimum separate API-tokens med mindste rettigheder).
 - **Preview-deploys pr. PR** til en delt dev-database med et unikt skema pr. PR, eller en Neon/PlanetScale-branch pr. PR.
 - Staging bruger sandbox-nøgler hos alle betalings- og bogføringsudbydere.
