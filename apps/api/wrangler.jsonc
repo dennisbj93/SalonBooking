@@ -1,15 +1,44 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
+  // API Worker (Hono). Deploy guide: docs/15-deploy.md. Plan: docs/05.
+  // Top level = local development (`wrangler dev`). `--env staging` / `--env production` deploy.
+  // Bindings are not inherited by environments, so every env repeats them.
   "name": "lightbook-api",
-  "main": "src/index.ts",
+  "main": "src/worker.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
   "vars": {
-    // "memory" = seeded in-memory demo store (this draft). "postgres" = Hyperdrive (next step).
-    "DATA_BACKEND": "memory"
+    // "memory" = seeded in-memory demo store inside the DemoBackend Durable Object.
+    // "postgres" = Hyperdrive (next step; needs the hyperdrive binding below).
+    "DATA_BACKEND": "memory",
+    "ENVIRONMENT": "development"
+  },
+  "durable_objects": { "bindings": [{ "name": "DEMO_BACKEND", "class_name": "DemoBackend" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DemoBackend"] }],
+
+  "env": {
+    "staging": {
+      // Deployed as "lightbook-api-staging". Only reachable through the admin/sites
+      // Workers (service bindings), never directly from the internet.
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": { "DATA_BACKEND": "memory", "ENVIRONMENT": "staging" },
+      "durable_objects": { "bindings": [{ "name": "DEMO_BACKEND", "class_name": "DemoBackend" }] }
+      // When Postgres exists (docs/03, ADR 0002):
+      // "placement": { "mode": "smart" },
+      // "hyperdrive": [{ "binding": "HYPERDRIVE_CELL_1", "id": "<staging hyperdrive id>" }]
+      // When the domain is chosen (docs/05 Domæner):
+      // "routes": [{ "pattern": "api.staging.<domæne>", "custom_domain": true }]
+    },
+    "production": {
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": { "DATA_BACKEND": "memory", "ENVIRONMENT": "production" },
+      "durable_objects": { "bindings": [{ "name": "DEMO_BACKEND", "class_name": "DemoBackend" }] }
+      // "placement": { "mode": "smart" },
+      // "hyperdrive": [{ "binding": "HYPERDRIVE_CELL_1", "id": "<production hyperdrive id>" }],
+      // "routes": [{ "pattern": "api.<domæne>", "custom_domain": true }]
+    }
   }
-  // Next step (see docs/05): Hyperdrive per cell, LocationCalendar Durable Object, Queues.
-  // "hyperdrive": [{ "binding": "HYPERDRIVE_CELL_1", "id": "<id>" }],
-  // "durable_objects": { "bindings": [{ "name": "LOCATION_CALENDAR", "class_name": "LocationCalendar" }] },
 }

@@ -1,0 +1,16 @@
+{
+  "name": "@lightbook/edge",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261201.1",
+    "@lightbook/config": "workspace:*",
+    "vitest": "^4.0.0"
+  }
+}
