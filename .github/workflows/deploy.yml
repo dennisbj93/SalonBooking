@@ -5,7 +5,8 @@ name: Deploy to Cloudflare
 # Setup and secrets: docs/15-deploy.md.
 on:
   push:
-    branches: [main]
+    # The claude/ branch deploys staging before the PR stack is merged. Remove it when merging (PR #5).
+    branches: [main, claude/project-thread-crkke9]
   workflow_dispatch:
     inputs:
       environment:
